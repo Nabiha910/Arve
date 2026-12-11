@@ -26,7 +26,7 @@ installing the project dependencies.
 ## Folder and file layout
 
 ```text
-arve/                         
+arve/
   allocation.py               Exact quotas and weighted sampling
   cli.py                      preflight, generate and validate commands
   config.py                   Safe YAML loading, provenance and preflight checks
@@ -37,38 +37,24 @@ arve/
   validation.py               Independent integrity validation
 
 config.yaml                   Active configuration and approved HS catalogue
-hs_catalogue.yaml             
+05_rules.md                   Project rules and validation requirements
+decisions.md                  Recorded project decisions
 pyproject.toml                Python package metadata and dependencies
-README.md                     Setup, commands and run authorization
-DATA_GENERATION_GUIDE.md      Complete guide to the 5,000-shipment seed-0 output
-LEARNING.md                   Project implementation concepts and lessons
-00_README.md                  Moved to docs/spec_archive/00_README.md
-01_documents_fields.md        Document field background
-02_tables.md                  Original table background
-03_option_lists.md             Source option-list context
-04_distributions.md            Initial distribution context
-05_rules.md                    Initial validation and workflow rules
-06_decisions.md                Earlier decisions and open items
-07_addendum.md                 Current WP1 overrides and run authorization
+README.md                     Setup, generation and database commands
+DATA_GENERATION_GUIDE.md      Generated data relationships, fields and limitations
 20258111683941732Tariff-2025-26.pdf  FBR tariff PDF used for HS extraction
-docs/spec_archive/             Archived catalogue inputs
-  hs_catalogue.yaml            Approved catalogue source copy
-  catalogue_candidates.csv     Extracted tariff candidates
-data/seed_0/                   Authorized 5,000-shipment, seed-0 output
-  master.sqlite3               SQLite master
-  run_report.json              Run counts, configuration inputs and validation
-  csv/                          Visible table CSVs and invoice_flat.csv
-    hidden/                     labels.csv, mutation_log.csv and split.csv
-smoke_200_seed_0/              Existing 200-shipment fixture output
+
+data/<run-name>/               Generated output; ignored by Git
+  master.sqlite3               SQLite master database
+  run_report.json              Run counts, config hash and validation result
+  csv/                          Visible document CSVs and invoice_flat.csv
+    hidden/                     Evaluation labels, mutation log and split
 ```
 
-The guide and this README are user-facing documentation. Files `01`–`07` and
-the archived inputs preserve the project specification and its provenance.
 `config.yaml` is the active generator configuration; approved catalogue rows
-are already merged there. The generator does not load the candidate CSV.
-The root `hs_catalogue.yaml` is a hard link to
-`docs/spec_archive/hs_catalogue.yaml`, retained because the existing test
-fixture reads that root path.
+are already merged there. The generator does not load the tariff PDF at run
+time. Generated datasets are kept locally under `data/` and are excluded from
+Git; clone the repository and generate them again when needed.
 
 ## Configuration and provenance
 
@@ -99,50 +85,114 @@ silent configuration defaults. Quantity, price, FX and packaging values remain
 placeholders, while most sampling weights are assumptions.
 
 `counts.authorized_runs` is an explicit `owner_input` allowlist. It currently
-permits **200 shipments, seed 0** and **5,000 shipments, seed 0**. The requested
-5,000-shipment seed-0 output already exists at `data/seed_0`. Generation refuses
-an existing output path; do not overwrite or rerun that one-time output.
-Seeds 1–4 and other run sizes are blocked unless a new written authorization
-is added to the addendum and the configuration allowlist.
+permits **200 shipments, seed 0** (small smoke run) and **5,000 shipments,
+seed 0** (full run). The shipment count is the number of base shipments; the
+full run produces more invoice submissions because it includes altered and
+duplicate submissions. Other shipment counts and seeds are blocked unless
+separately authorized and added to the configuration allowlist.
 
-## Commands for the authorized 5,000-shipment run
+## Generate and validate data
 
-Run these from the repository root. Preflight and validation do not generate
-data. The generate command is included to document the approved invocation;
-it requires a **new, absent** output directory and is not to be rerun against
-the existing `data/seed_0`.
+Run commands from the repository root in PowerShell. After installing the
+project as described above, use `python -m arve`. Preflight checks the config
+and authorization without generating files. Generate always requires a new,
+absent output directory and never overwrites existing data.
 
-Preflight:
+### 1. Check an authorized run
+
+For the small 200-shipment smoke run:
+
+```powershell
+python -m arve preflight --config config.yaml --shipments 200 --seed 0
+```
+
+For the full 5,000-shipment run:
 
 ```powershell
 python -m arve preflight --config config.yaml --shipments 5000 --seed 0
 ```
 
-Generate to `data/seed_0` (one-time authorized run; target must not exist):
+### 2. Generate the smoke dataset (200 shipments)
+
+```powershell
+python -m arve generate --config config.yaml --shipments 200 --seed 0 --output data\smoke_200_seed_0
+```
+
+### 3. Generate the full dataset (5,000 shipments)
+
+On a fresh clone, generate the authorized full run with:
 
 ```powershell
 python -m arve generate --config config.yaml --shipments 5000 --seed 0 --output data\seed_0
 ```
 
-Validate the existing database and CSV exports:
+The existing local `data\seed_0` directory, if present, means this command
+will stop with `output already exists`. Do not delete or overwrite an existing
+run to bypass that safeguard. Validate the existing run instead, or choose a
+new output directory only when a repeat run has been explicitly authorized.
+
+### 4. Validate the SQLite database and CSV exports
+
+For the 5,000-shipment run:
 
 ```powershell
 python -m arve validate --config config.yaml --shipments 5000 --seed 0 --database data\seed_0\master.sqlite3 --exports data\seed_0\csv
 ```
 
-Generation builds in a temporary sibling directory, persists SQLite and CSV
-files, validates them independently, then publishes the output directory.
-Successful output contains `master.sqlite3`, `run_report.json`, and `csv/`
-with one visible CSV per document table, `invoice_flat.csv`, and `hidden/`
-with evaluation-only labels, mutation log and split assignments.
-
-## Tests
-
-Run the unit and fixture suite without creating a persistent dataset:
+For the 200-shipment smoke run:
 
 ```powershell
-python -m compileall -q arve tests
-python -m unittest discover -s tests -v
+python -m arve validate --config config.yaml --shipments 200 --seed 0 --database data\smoke_200_seed_0\master.sqlite3 --exports data\smoke_200_seed_0\csv
+```
+
+Validation checks the database and, when `--exports` is supplied, checks the
+visible and hidden CSV files against it. A successful generate command also
+runs this validation before publishing the output directory.
+
+Each run directory contains:
+
+- `master.sqlite3`: SQLite database with document tables, relationships,
+  internal metadata, and hidden evaluation data.
+- `run_report.json`: generated counts, configuration hash and integrity result.
+- `csv/`: visible document CSVs and `invoice_flat.csv`.
+- `csv/hidden/`: labels, mutation log and family split assignments. These are
+  evaluation-only data; do not use them as model input features.
+
+### Inspect the SQLite database
+
+Python's standard library includes the SQLite client, so no separate database
+installation is needed. To list tables and read a row count in an interactive
+Python session:
+
+```powershell
+python
+```
+
+```python
+import sqlite3
+
+connection = sqlite3.connect(r"data\seed_0\master.sqlite3")
+connection.execute(
+    "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
+).fetchall()
+connection.execute("SELECT COUNT(*) FROM submissions").fetchone()
+connection.close()
+```
+
+To print the number of submissions directly from PowerShell:
+
+```powershell
+python -c "import sqlite3; c=sqlite3.connect(r'data\seed_0\master.sqlite3'); print(c.execute('SELECT COUNT(*) FROM submissions').fetchone()[0]); c.close()"
+```
+
+Use the corresponding path under `data\smoke_200_seed_0` when inspecting the
+smoke dataset. The complete schema, relationships, output fields and run
+limitations are described in [DATA_GENERATION_GUIDE.md](DATA_GENERATION_GUIDE.md).
+
+## Check Python syntax
+
+```powershell
+python -m compileall -q arve
 ```
 
 ## Authorizing another run
@@ -152,7 +202,7 @@ To authorize one:
 
 1. Obtain the owner's explicit approval, including the shipment count, seed,
    output location and whether that run may be repeated.
-2. Record the approval and scope in `07_addendum.md`.
+2. Record the approval and scope in `decisions.md`.
 3. Add exactly that shipment/seed pair to `counts.authorized_runs` in
    `config.yaml`, preserving the `owner_input` provenance wrapper.
 4. Review any placeholder inputs that the authorization requires to be checked.
