@@ -1,0 +1,586 @@
+# 07_addendum.md overrides 01–06. A wrapper's provenance explicitly applies
+# to every descendant value unless a nested wrapper replaces it.
+# Official HS entries must be reviewed inputs, not unapproved candidate rows.
+scope:
+  provenance: design
+  value: {form_e: false, registry: false, schema_version: 1}
+counts:
+  provenance: assumption
+  value:
+    base_shipments: 5000
+    smoke_shipments: 200
+    smoke_seed: 0
+    authorized_runs:
+      provenance: owner_input
+      value:
+        - {shipments: 200, seed: 0}
+        - {shipments: 5000, seed: 0}
+    base_invoices_per_shipment: 1
+    nonduplicate_share: '0.95'
+    duplicate_share: '0.05'
+    altered_share: '0.10'
+    allocation_policy: exact_quotas
+    rounding_policy: largest_remainder
+split:
+  provenance: design
+  value:
+    proportions: {train: '0.6', val: '0.2', test: '0.2'}
+    held_out_types:
+      provenance: owner_input
+      value: [quantity_changed, party_name_changed]
+parties:
+  provenance: assumption
+  value:
+    exporters: 300
+    importers: 600
+    top_fraction: '0.10'
+    top_share: '0.50'
+    skew_tolerance: '0.02'
+    relationship: {NRP: 90, AFF: 8, HOF: 2}
+    exporter_cities: [Karachi, Lahore, Faisalabad, Sialkot, Multan, Gujranwala]
+lines:
+  provenance: assumption
+  value:
+    weights: {1: 40, 2: 30, 3: 15, 4: 10, 5: 5}
+    cap_policy: cap_and_renormalize
+catalogues:
+  hs_by_category:
+    provenance: owner_input
+    value:
+      "knitwear":
+        - code: "61091000"
+          description: "T- shirts, singlets and other vests, knitted or crocheted. | Of cotton"
+          unit: "DOZ"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 156
+          approved: true
+        - code: "61051000"
+          description: "Men's or boys' shirts, knitted or crocheted. | Of cotton"
+          unit: "DOZ"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 155
+          approved: true
+        - code: "61102000"
+          description: "Jerseys, pullovers, cardigans, waistcoats and similar articles, knitted or crocheted. | Of cotton"
+          unit: "DOZ"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 156
+          approved: true
+      "readymade garments":
+        - code: "62034200"
+          description: "Men's or boys' suits, ensembles, jackets, blazers, trousers, bib and brace overalls, breeches and shorts (other than swimwear). | Trousers, bib and brace overalls, breeches and shorts: | Of cotton"
+          unit: "DOZ"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 158
+          approved: true
+        - code: "62046290"
+          description: "Women's or girls' suits, ensembles, jackets, blazers, dresses, skirts, divided skirts, trousers, bib and brace overalls, breeches and shorts (other than swimwear). | Trousers, bib and brace overalls, breeches and shorts: | Of cotton: | Other"
+          unit: "DOZ"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 159
+          approved: true
+        - code: "62033200"
+          description: "Men's or boys' suits, ensembles, jackets, blazers, trousers, bib and brace overalls, breeches and shorts (other than swimwear). | Jackets and blazers: | Of cotton"
+          unit: "DOZ"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 158
+          approved: true
+        - code: "62043200"
+          description: "Women's or girls' suits, ensembles, jackets, blazers, dresses, skirts, divided skirts, trousers, bib and brace overalls, breeches and shorts (other than swimwear). | Jackets and blazers: | Of cotton"
+          unit: "DOZ"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 158
+          approved: true
+      "bed wear":
+        - code: "63022100"
+          description: "Bed linen, table linen, toilet linen and kitchen linen. | Other bed linen, printed: | Of cotton"
+          unit: "SET"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 161
+          approved: true
+        - code: "63023110"
+          description: "Bed linen, table linen, toilet linen and kitchen linen. | Other bed linen: | Of cotton: | Bed sheets, mill-made"
+          unit: "SET"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 161
+          approved: true
+        - code: "63023130"
+          description: "Bed linen, table linen, toilet linen and kitchen linen. | Other bed linen: | Of cotton: | Bed covers, mill-made"
+          unit: "SET"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 162
+          approved: true
+        - code: "63023150"
+          description: "Bed linen, table linen, toilet linen and kitchen linen. | Other bed linen: | Of cotton: | Pillow-covers, mill-made"
+          unit: "SET"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 162
+          approved: true
+        - code: "63023190"
+          description: "Bed linen, table linen, toilet linen and kitchen linen. | Other bed linen: | Of cotton: | Other"
+          unit: "SET"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 162
+          approved: true
+      "cotton cloth":
+        - code: "52083200"
+          description: "Woven fabrics of cotton, containing 85 % or more by weight of cotton, weighing not more than 200 g/m2. | Dyed: | Plain weave, weighing more than 100 g/m2"
+          unit: "M"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 136
+          approved: true
+        - code: "52085200"
+          description: "Woven fabrics of cotton, containing 85 % or more by weight of cotton, weighing not more than 200 g/m2. | Printed: | Plain weave, weighing more than 100 g/m2"
+          unit: "M"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 137
+          approved: true
+        - code: "52082100"
+          description: "Woven fabrics of cotton, containing 85 % or more by weight of cotton, weighing not more than 200 g/m2. | Bleached: | Plain weave, weighing not more than 100 g/m2"
+          unit: "M"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 136
+          approved: true
+        - code: "52094200"
+          description: "Woven fabrics of cotton, containing 85 % or more by weight of cotton, weighing more than 200 g/m2. | Of yarns of different colours: | Denim"
+          unit: "M"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 137
+          approved: true
+        - code: "52091200"
+          description: "Woven fabrics of cotton, containing 85 % or more by weight of cotton, weighing more than 200 g/m2. | Unbleached: | 3-thread or 4-thread twill, including cross twill"
+          unit: "M"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 137
+          approved: true
+      "cotton yarn":
+        - code: "52051200"
+          description: "Cotton yarn (other than sewing thread), containing 85 % or more by weight of cotton, not put up for retail sale. | Single yarn, of uncombed fibres: | Measuring less than 714.29 decitex but not less than 232.56 decitex (exceeding 14 metric number but not exceeding 43 metric number)"
+          unit: "KG"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 133
+          approved: true
+        - code: "52051300"
+          description: "Cotton yarn (other than sewing thread), containing 85 % or more by weight of cotton, not put up for retail sale. | Single yarn, of uncombed fibres: | Measuring less than 232.56 decitex but not less than 192.31 decitex (exceeding 43 metric number but not exceeding 52 metric number):"
+          unit: "KG"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 134
+          approved: true
+        - code: "52052200"
+          description: "Cotton yarn (other than sewing thread), containing 85 % or more by weight of cotton, not put up for retail sale. | Single yarn, of combed fibres: | Measuring less than 714.29 decitex but not less than 232.56 decitex (exceeding 14 metric number but not exceeding 43 metric number)"
+          unit: "KG"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 134
+          approved: true
+        - code: "52052300"
+          description: "Cotton yarn (other than sewing thread), containing 85 % or more by weight of cotton, not put up for retail sale. | Single yarn, of combed fibres: | Measuring less than 232.56 decitex but not less than 192.31 decitex (exceeding 43 metric number but not exceeding 52 metric number)"
+          unit: "KG"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 134
+          approved: true
+        - code: "52053200"
+          description: "Cotton yarn (other than sewing thread), containing 85 % or more by weight of cotton, not put up for retail sale. | Multiple (folded) or cabled yarn, of uncombed fibres: | Measuring per single yarn less than 714.29 decitex but not less than 232.56 decitex (exceeding 14 metric number but not exceeding 43 metric number per single yarn)"
+          unit: "KG"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 134
+          approved: true
+      "other made-up textile articles":
+        - code: "63079090"
+          description: "Other made up articles, including dress patterns. | Other: | Other"
+          unit: "NO"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 163
+          approved: true
+        - code: "63071090"
+          description: "Other made up articles, including dress patterns. | Floor- cloths, dish- cloths, dusters and similar cleaning cloths: | Other"
+          unit: "NO"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 163
+          approved: true
+        - code: "63013000"
+          description: "Blankets and travelling rugs. | Blankets (other than electric blankets) and travelling rugs, of cotton"
+          unit: "NO"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 161
+          approved: true
+        - code: "63052000"
+          description: "Sacks and bags, of a kind used for the packing of goods. | Of cotton"
+          unit: "NO"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 163
+          approved: true
+        - code: "63079080"
+          description: "Other made up articles, including dress patterns. | Other: | Cushion pillows"
+          unit: "NO"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 163
+          approved: true
+      "non-basmati rice":
+        - code: "10063090"
+          description: "Rice. | Semi- milled or wholly milled rice, whether or not polished or glazed: | Other"
+          unit: "MT"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 25
+          approved: true
+        - code: "10062000"
+          description: "Rice. | Husked (brown) rice"
+          unit: "MT"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 25
+          approved: true
+        - code: "10064000"
+          description: "Rice. | Broken rice"
+          unit: "MT"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 25
+          approved: true
+      "basmati rice":
+        - code: "10063010"
+          description: "Rice. | Semi- milled or wholly milled rice, whether or not polished or glazed: | Basmati"
+          unit: "MT"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 25
+          approved: true
+      "petroleum products":
+        - code: "27101941"
+          description: "Petroleum oils and oils obtained from bituminous minerals, other than crude; preparations not elsewhere specified or included, containing by weight 70 % or more of petroleum oils or of oils obtained from bituminous minerals, these oils being the basic constituents of the preparations; waste oils. | Petroleum oils and oils obtained from bituminous minerals (other than crude) and preparations not elsewhere specified or included, containing by weight 70 % or more of petroleum oils or of oils obtained from bituminous minerals, these oils being the basic constituents of the preparations, other than those containing biodiesel and other than waste oils: | Other: | Fuel oils: | Furnace-oil"
+          unit: "MT"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 48
+          approved: true
+        - code: "27101942"
+          description: "Petroleum oils and oils obtained from bituminous minerals, other than crude; preparations not elsewhere specified or included, containing by weight 70 % or more of petroleum oils or of oils obtained from bituminous minerals, these oils being the basic constituents of the preparations; waste oils. | Petroleum oils and oils obtained from bituminous minerals (other than crude) and preparations not elsewhere specified or included, containing by weight 70 % or more of petroleum oils or of oils obtained from bituminous minerals, these oils being the basic constituents of the preparations, other than those containing biodiesel and other than waste oils: | Other: | Fuel oils: | Petroleum top naptha"
+          unit: "MT"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 48
+          approved: true
+        - code: "27101931"
+          description: "Petroleum oils and oils obtained from bituminous minerals, other than crude; preparations not elsewhere specified or included, containing by weight 70 % or more of petroleum oils or of oils obtained from bituminous minerals, these oils being the basic constituents of the preparations; waste oils. | Petroleum oils and oils obtained from bituminous minerals (other than crude) and preparations not elsewhere specified or included, containing by weight 70 % or more of petroleum oils or of oils obtained from bituminous minerals, these oils being the basic constituents of the preparations, other than those containing biodiesel and other than waste oils: | Other: | Gas oils: | High speed diesel oil"
+          unit: "MT"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 48
+          approved: true
+        - code: "27101210"
+          description: "Petroleum oils and oils obtained from bituminous minerals, other than crude; preparations not elsewhere specified or included, containing by weight 70 % or more of petroleum oils or of oils obtained from bituminous minerals, these oils being the basic constituents of the preparations; waste oils. | Petroleum oils and oils obtained from bituminous minerals (other than crude) and preparations not elsewhere specified or included, containing by weight 70 % or more of petroleum oils or of oils obtained from bituminous minerals, these oils being the basic constituents of the preparations, other than those containing biodiesel and other than waste oils: | Light oils and preparations: | Motor spirit"
+          unit: "MT"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 48
+          approved: true
+        - code: "27101911"
+          description: "Petroleum oils and oils obtained from bituminous minerals, other than crude; preparations not elsewhere specified or included, containing by weight 70 % or more of petroleum oils or of oils obtained from bituminous minerals, these oils being the basic constituents of the preparations; waste oils. | Petroleum oils and oils obtained from bituminous minerals (other than crude) and preparations not elsewhere specified or included, containing by weight 70 % or more of petroleum oils or of oils obtained from bituminous minerals, these oils being the basic constituents of the preparations, other than those containing biodiesel and other than waste oils: | Other: | Kerosene, Kerosene type jet fuels and other Kerosene based mineral oils: | Kerosene"
+          unit: "MT"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 48
+          approved: true
+      "leather goods":
+        - code: "42032100"
+          description: "Articles of apparel and clothing accessories, of leather or of composition leather. | Gloves, mittens and mitts: | Specially designed for use in sports"
+          unit: "PAIR"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 116
+          approved: true
+        - code: "42032910"
+          description: "Articles of apparel and clothing accessories, of leather or of composition leather. | Gloves, mittens and mitts: | Other: | Gloves leather fancy"
+          unit: "PAIR"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 116
+          approved: true
+        - code: "42032920"
+          description: "Articles of apparel and clothing accessories, of leather or of composition leather. | Gloves, mittens and mitts: | Other: | Gloves leather industrial"
+          unit: "PAIR"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 116
+          approved: true
+        - code: "42032990"
+          description: "Articles of apparel and clothing accessories, of leather or of composition leather. | Gloves, mittens and mitts: | Other: | Other"
+          unit: "PAIR"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 116
+          approved: true
+      "surgical and sports goods":
+        - code: "90189020"
+          description: "Instruments and appliances used in medical, surgical, dental or veterinary sciences, including scintigraphic apparatus, other electro- medical apparatus and sight- testing instruments. | Other instruments and appliances: | Stethoscopes"
+          unit: "NO"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 309
+          approved: true
+        - code: "90189030"
+          description: "Instruments and appliances used in medical, surgical, dental or veterinary sciences, including scintigraphic apparatus, other electro- medical apparatus and sight- testing instruments. | Other instruments and appliances: | Surgical scissors"
+          unit: "NO"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 309
+          approved: true
+        - code: "90189040"
+          description: "Instruments and appliances used in medical, surgical, dental or veterinary sciences, including scintigraphic apparatus, other electro- medical apparatus and sight- testing instruments. | Other instruments and appliances: | Surgical knives"
+          unit: "NO"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 309
+          approved: true
+        - code: "95066210"
+          description: "Articles and equipment for general physical exercise, gymnastics, athletics, other sports (including table- tennis) or outdoor games, not specified or included elsewhere in this Chapter; swimming pools and paddling pools. | Balls, other than golf balls and table- tennis balls: | Inflatable: | Footballs, soccer balls"
+          unit: "NO"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 322
+          approved: true
+        - code: "95066910"
+          description: "Articles and equipment for general physical exercise, gymnastics, athletics, other sports (including table- tennis) or outdoor games, not specified or included elsewhere in this Chapter; swimming pools and paddling pools. | Balls, other than golf balls and table- tennis balls: | Other: | Cricket balls"
+          unit: "NO"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 322
+          approved: true
+        - code: "95069920"
+          description: "Articles and equipment for general physical exercise, gymnastics, athletics, other sports (including table- tennis) or outdoor games, not specified or included elsewhere in this Chapter; swimming pools and paddling pools. | Other: | Other: | Cricket bats"
+          unit: "NO"
+          source_provenance: "extracted_from_PCT_FY2025-26"
+          source: "Pakistan Customs Tariff FY 2025-26"
+          page: 323
+          approved: true
+  banks:
+    provenance: design
+    value:
+      - {name: Habib Bank Ltd, acronym: HBL}
+      - {name: United Bank Ltd, acronym: UBL}
+      - {name: MCB Bank Ltd, acronym: MCB}
+      - {name: Allied Bank Ltd, acronym: ABL}
+      - {name: Meezan Bank Ltd, acronym: MEBL}
+      - {name: Bank Alfalah Ltd, acronym: BAFL}
+      - {name: National Bank of Pakistan, acronym: NBP}
+      - {name: Standard Chartered Bank (Pakistan) Ltd, acronym: SCBPL}
+      - {name: Faysal Bank Ltd, acronym: FABL}
+      - {name: Askari Bank Ltd, acronym: AKBL}
+      - {name: The Bank of Punjab, acronym: BOP}
+      - {name: JS Bank Ltd, acronym: JSBL}
+      - {name: Soneri Bank Ltd, acronym: SNBL}
+      - {name: Habib Metropolitan Bank Ltd, acronym: BAHL}
+  foreign_ports:
+    provenance: design
+    value:
+      USA: {sea: [Los Angeles, New York], air: [New York JFK]}
+      GBR: {sea: [Felixstowe, Southampton], air: [London Heathrow]}
+      CHN: {sea: [Shanghai, Qingdao], air: [Shanghai Pudong]}
+      DEU: {sea: [Hamburg, Bremerhaven], air: [Frankfurt]}
+      NLD: {sea: [Rotterdam, Amsterdam], air: [Amsterdam Schiphol]}
+      ARE: {sea: [Khalifa Port], air: [Abu Dhabi]}
+      AR1: {sea: [Jebel Ali], air: [Dubai]}
+      ITA: {sea: [Genoa, La Spezia], air: [Milan Malpensa]}
+      ESP: {sea: [Valencia, Barcelona], air: [Madrid]}
+      FRA: {sea: [Le Havre, Marseille], air: [Paris Charles de Gaulle]}
+      BEL: {sea: [Antwerp], air: [Brussels]}
+      SAU: {sea: [Jeddah, Dammam], air: [Jeddah]}
+      BGD: {sea: [Chittagong], air: [Dhaka]}
+      TUR: {sea: [Istanbul Ambarli, Mersin], air: [Istanbul]}
+sampling:
+  category_weights:
+    provenance: assumption
+    value: {knitwear: 20, readymade garments: 16, bed wear: 10, cotton cloth: 6, cotton yarn: 5, other made-up textile articles: 3, non-basmati rice: 8, basmati rice: 6, petroleum products: 4, leather goods: 5, surgical and sports goods: 4}
+  confirmed_quantity_price:
+    provenance: placeholder
+    # Placeholders are expressly accepted for smoke, not full generation.
+    value: false
+  quantity_price:
+    provenance: placeholder
+    value:
+      knitwear: {unit: DOZ, qty_median: 3000, qty_sigma: '0.8', price_median: 55, price_sigma: '0.35', step: 1, sector: Knitwear}
+      readymade garments: {unit: DOZ, qty_median: 2500, qty_sigma: '0.8', price_median: 70, price_sigma: '0.4', step: 1, sector: Garments}
+      bed wear: {unit: SET, qty_median: 4000, qty_sigma: '0.8', price_median: 12, price_sigma: '0.4', step: 1, sector: Home Textiles}
+      cotton cloth: {unit: M, qty_median: 60000, qty_sigma: '0.7', price_median: '1.6', price_sigma: '0.3', step: 1, sector: Fabrics}
+      cotton yarn: {unit: KG, qty_median: 25000, qty_sigma: '0.7', price_median: '3.2', price_sigma: '0.2', step: 1, sector: Spinning}
+      other made-up textile articles: {unit: 'NO', qty_median: 8000, qty_sigma: '0.8', price_median: 3, price_sigma: '0.4', step: 1, sector: Textiles}
+      non-basmati rice: {unit: MT, qty_median: 100, qty_sigma: '0.7', price_median: 450, price_sigma: '0.1', step: 25, sector: Rice}
+      basmati rice: {unit: MT, qty_median: 75, qty_sigma: '0.7', price_median: 1000, price_sigma: '0.12', step: 25, sector: Rice}
+      petroleum products: {unit: MT, qty_median: 3000, qty_sigma: '0.8', price_median: 600, price_sigma: '0.15', step: 1, sector: Petroleum}
+      leather goods: {unit: PAIR, qty_median: 2000, qty_sigma: '0.8', price_median: 25, price_sigma: '0.4', step: 1, sector: Leather}
+      surgical and sports goods: {unit: 'NO', qty_median: 5000, qty_sigma: '0.8', price_median: 6, price_sigma: '0.5', step: 1, sector: Surgical}
+  destination_weights:
+    provenance: assumption
+    value: {USA: 25, GBR: 10, CHN: 10, DEU: 9, NLD: 8, ARE: 5, AR1: 4, ITA: 6, ESP: 6, FRA: 4, BEL: 3, SAU: 4, BGD: 3, TUR: 3}
+  coupling:
+    provenance: assumption
+    value:
+      textile_categories: [knitwear, readymade garments, bed wear, cotton cloth, cotton yarn, other made-up textile articles]
+      textile_destinations: [USA, GBR, DEU, NLD, ITA, ESP, FRA, BEL, CHN]
+      bulk_categories: [non-basmati rice, basmati rice, petroleum products]
+      bulk_destinations: [ARE, AR1, SAU, BGD, TUR, CHN]
+  currencies:
+    provenance: assumption
+    value:
+      USA: {USD: 100}
+      GBR: {GBP: 80, USD: 20}
+      CHN: {USD: 90, CNY: 10}
+      DEU: {EUR: 75, USD: 25}
+      NLD: {EUR: 75, USD: 25}
+      ARE: {USD: 85, AED: 15}
+      AR1: {USD: 85, AED: 15}
+      ITA: {EUR: 75, USD: 25}
+      ESP: {EUR: 75, USD: 25}
+      FRA: {EUR: 75, USD: 25}
+      BEL: {EUR: 75, USD: 25}
+      SAU: {USD: 90, SAR: 10}
+      BGD: {USD: 100}
+      TUR: {USD: 100}
+  payment_weights:
+    provenance: assumption
+    value: {OA: 36, DA: 20, SFC: 12, UFC: 10, ADV: 8, DP: 5, CAD: 5, WP: 1}
+  incoterm_weights:
+    provenance: assumption
+    value: {FOB: 55, CIF: 15, CFR: 10, FCA: 8, EXW: 5, DDP: 4, CIP: 2, CPT: 1}
+  transport_weights:
+    provenance: assumption
+    value: {'1': 85, '4': 15}
+  loading_ports:
+    provenance: assumption
+    value:
+      '1': {KEXP: 50, KPQE: 25, LDRY: 5, SDRY: 5, FDRY: 5, MDRY: 5, GDRY: 5}
+      '4': {KAFE: 50, LAFU: 25, IAFU: 15, PAFU: 5, RAFU: 5}
+fx_rates:
+  provenance: placeholder
+  value: {USD: '1', EUR: '0.90', GBP: '0.78', AED: '3.6725', SAR: '3.75', CNY: '7.2'}
+dates:
+  provenance: assumption
+  value:
+    start: '2025-07-01'
+    end: '2026-06-30'
+    lead_median: 45
+    lead_sigma: '0.4'
+    lead_bounds: [15, 150]
+    invoice_offset: [0, 5]
+    lodgment_offset: [1, 14]
+    issue_offset: [1, 10]
+    validity_offset: [10, 30]
+    deadline_offset: [0, 14]
+    due_fraction: '0.5'
+    due_limits: {SFC: 45, DP: 45, CAD: 45, UFC: 135, OA: 120, DA: 120}
+    discounted_bill_policy: unused
+    formats: ['%Y-%m-%d', '%d/%m/%Y', '%d-%b-%Y']
+charges:
+  provenance: assumption
+  value:
+    freight_incoterms: [CFR, CIF, CPT, CIP, DDP]
+    insurance_incoterms: [CIF, CIP, DDP]
+    freight_fraction: ['0.02', '0.06']
+    insurance_fraction: ['0.002', '0.005']
+    other_charges: '0.00'
+packaging:
+  parameters:
+    provenance: placeholder
+    value:
+      knitwear: {kg_per_unit: '3.0', units_per_package: '10', package_type: carton}
+      readymade garments: {kg_per_unit: '4.0', units_per_package: '10', package_type: carton}
+      bed wear: {kg_per_unit: '2.0', units_per_package: '20', package_type: carton}
+      cotton cloth: {kg_per_unit: '0.25', units_per_package: '100', package_type: roll}
+      cotton yarn: {kg_per_unit: '1.0', units_per_package: '100', package_type: bale}
+      other made-up textile articles: {kg_per_unit: '0.3', units_per_package: '50', package_type: carton}
+      non-basmati rice: {kg_per_unit: '1000', units_per_package: '0.05', package_type: bag}
+      basmati rice: {kg_per_unit: '1000', units_per_package: '0.05', package_type: bag}
+      petroleum products: {kg_per_unit: '1000', units_per_package: '0.2', package_type: drum}
+      leather goods: {kg_per_unit: '0.8', units_per_package: '20', package_type: carton}
+      surgical and sports goods: {kg_per_unit: '0.5', units_per_package: '50', package_type: carton}
+  gross_multiplier:
+    provenance: assumption
+    value: ['1.03', '1.12']
+  dimensions:
+    provenance: design
+    value: {carton: '60 x 40 x 40 cm', bale: '100 x 60 x 60 cm', bag: '80 x 50 x 20 cm', roll: '120 x 40 x 40 cm', pallet: '120 x 100 x 150 cm', drum: '58 x 58 x 88 cm'}
+names:
+  provenance: design
+  value:
+    exporter_words: [Noor, Zameen, Falak, Sitara, Bahar, Lehar, Meher, Kamal, Aman, Rawal, Taj, Zohra, Shams, Nafees, Rehan]
+    importer_words: [Atlas, Meridian, Harbor, Summit, Northwind, Bluebird, Evergreen, Falcon, Orchard, Pioneer, Cedar, Granite, Lantern, Maple, Vertex]
+    trade_words: [Trading, Imports, Retail, Apparel, Home Textiles, Foods, Energy, Supplies]
+    street_words: [Canal, Market, Garden, Station, Mill, Factory, Industrial, Commercial, Main, Link]
+    vessels: [Orchid, Falcon, Meridian, Aurora, Pacific Star, Horizon, Jasmine, Crescent Bay, Silver Wave, Blue Heron]
+    flight_prefix: AX
+    exporter_suffix: '(Pvt) Ltd'
+    exporter_suffix_variants: [Pvt Ltd, '(Pvt.) Ltd.', Private Limited, Pvt. Ltd]
+    importer_suffixes: {USA: Inc, GBR: Ltd, CHN: Co. Ltd, DEU: GmbH, NLD: B.V., ARE: LLC, AR1: LLC, ITA: S.p.A., ESP: S.L., FRA: SAS, BEL: NV, SAU: Co., BGD: Ltd, TUR: A.S.}
+    ltd_variants: [Ltd, Limited, Ltd.]
+    personal_variants: [Muhammad, Mohammad, Mohammed]
+    descriptors: ['100% cotton', export quality, as per order]
+noise:
+  provenance: assumption
+  value: {suffix: '0.30', personal: '0.05', date: '0.40', amount: '0.30', description: '0.20', whitespace_case: '0.10'}
+mutations:
+  provenance: design
+  value:
+    types: [amount_changed, quantity_changed, item_changed, date_order_broken, party_name_changed, invoice_no_changed]
+    retries: 20
+    minor_unit_policy:
+      provenance: design
+      value: numeric_only
+    subtle_probability: '0.30'
+    amount_increase_probability: '0.70'
+    amount_subtle_percent: ['0.1', '3']
+    amount_increase_percent: ['3', '300']
+    amount_decrease_percent: ['3', '90']
+    quantity_increase_probability: '0.50'
+    quantity_subtle_percent: ['0.1', '2']
+    quantity_percent: ['2', '50']
+    same_category_probability: '0.50'
+    after_shipment_probability: '0.50'
+    canonical_party_probability: '0.50'
+    date_offset: [1, 60]
+    character_edits: [1, 2]
+duplicates:
+  provenance: assumption
+  value:
+    weights: {exact_copy: 30, near_copy: 40, other_bank_resubmission: 30}
+    near_weights: {invoice_no: 40, total: 30, invoice_date: 30}
+    arrival_offset: [1, 90]
+    same_bank_probability: '0.50'
+    total_percent: ['1', '5']
+    date_offset: [1, 10]
+mechanics:
+  provenance: design
+  value:
+    # Synthetic formatting bounds, not claims about official formats.
+    address_numbers: [1, 999]
+    quantity_minimum: 1
+    minimum_price: '0.01'
+    exporter_allocation: top_group_exact_quota
+    bank_weights: uniform
+    hs_weights: uniform
