@@ -199,7 +199,9 @@ CREATE TABLE labels (
     duplicate_type TEXT,
     original_invoice_id TEXT REFERENCES invoices(invoice_id),
     family_id TEXT NOT NULL,
-    split TEXT NOT NULL CHECK (split IN ('train', 'val', 'test'))
+    split TEXT NOT NULL CHECK (split IN ('train', 'val', 'test')),
+    is_synthetic INTEGER NOT NULL CHECK (is_synthetic IN (0, 1)),
+    source_submission_id TEXT REFERENCES submissions(submission_id)
 );
 
 CREATE TABLE mutation_log (
@@ -315,7 +317,7 @@ INVOICE_FLAT_COLUMNS = (
 HIDDEN_EXPORTS = {
     "labels": (
         "invoice_id", "is_altered", "alteration_type", "is_duplicate", "duplicate_type",
-        "original_invoice_id", "family_id", "split",
+        "original_invoice_id", "family_id", "split", "is_synthetic", "source_submission_id",
     ),
     "mutation_log": (
         "mutation_id", "invoice_id", "mutation_type", "field", "old", "new",
@@ -328,5 +330,5 @@ FORBIDDEN_FEATURE_TOKENS = (
     "shipment_id", "family_id", "party_id", "exporter_id", "importer_id", "invoice_id",
     "order_id", "packing_list_id", "transport_doc_id", "declaration_id", "fi_id", "line_id",
     "is_altered", "alteration_type", "is_duplicate", "duplicate_type", "original_invoice_id",
-    "split", "true_qty", "true_value", "is_base",
+    "split", "source_submission_id", "is_synthetic", "true_qty", "true_value", "is_base",
 )

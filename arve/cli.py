@@ -85,7 +85,9 @@ def _generate(args):
                 "config_sha256": config_hash,
                 "base_shipments": config.shipments,
                 "seed": config.seed,
-                "expected_submissions": report["expected_counts"]["submissions"],
+                "expected_submissions": report["submissions"],
+                "synthetic_seed": report["synthetic"]["seed"],
+                "synthetic_fraction_per_type": report["synthetic"]["clean_fraction_per_type"],
                 "minor_unit_policy": config.data["mutations"]["minor_unit_policy"],
             })
             connection.commit()

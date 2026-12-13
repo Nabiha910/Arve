@@ -86,17 +86,18 @@ placeholders, while most sampling weights are assumptions.
 
 `counts.authorized_runs` is an explicit `owner_input` allowlist. It currently
 permits **200 shipments, seed 0** (small smoke run) and **5,000 shipments,
-seed 0** (full run). The shipment count is the number of base shipments; the
-full run produces more invoice submissions because it includes altered and
-duplicate submissions. Other shipment counts and seeds are blocked unless
-separately authorized and added to the configuration allowlist.
+seed 0** (full run). The shipment count is the number of base shipments; each
+run also includes altered and duplicate submissions, plus fixed-seed synthetic
+party-name and quantity variants sampled from clean train/validation rows.
+Other shipment counts and seeds are blocked unless separately authorized and
+added to the configuration allowlist.
 
 ## Generate and validate data
 
 Run commands from the repository root in PowerShell. After installing the
 project as described above, use `python -m arve`. Preflight checks the config
-and authorization without generating files. Generate always requires a new,
-absent output directory and never overwrites existing data.
+and authorization without generating files. Generate always requires a new, absent output directory and never overwrites
+existing data.
 
 ### 1. Check an authorized run
 
@@ -128,8 +129,25 @@ python -m arve generate --config config.yaml --shipments 5000 --seed 0 --output 
 
 The existing local `data\seed_0` directory, if present, means this command
 will stop with `output already exists`. Do not delete or overwrite an existing
-run to bypass that safeguard. Validate the existing run instead, or choose a
-new output directory only when a repeat run has been explicitly authorized.
+run to bypass that safeguard. For an explicitly authorized replacement, first
+generate and validate to a separate candidate directory, then switch the
+directories only after validation succeeds.
+
+Every generated dataset receives the same development-only augmentation:
+round-half-up 3% of clean, non-duplicate train invoices and 3% of clean,
+non-duplicate validation invoices are copied for each alteration type.
+Party-name and quantity sources are disjoint within each split. The copies
+retain their source family and split, receive new submission IDs, and are
+labelled as synthetic. Test families are never sampled or augmented.
+Quantity variants edit invoice lines and recalculate invoice totals; supporting
+documents remain unchanged. The run report and hidden labels record synthetic
+provenance.
+
+The current local `data\seed_0` contains 5,485 submissions: 4,474 clean, 748
+altered (including 222 synthetic development rows), and 263 duplicates.
+Synthetic counts are 166 in train, 56 in validation, and none in test. The
+pre-augmentation dataset was preserved at
+`data\seed_0_before_synthetic_augmentation` as a local rollback copy.
 
 ### 4. Validate the SQLite database and CSV exports
 
@@ -188,6 +206,56 @@ python -c "import sqlite3; c=sqlite3.connect(r'data\seed_0\master.sqlite3'); pri
 Use the corresponding path under `data\smoke_200_seed_0` when inspecting the
 smoke dataset. The complete schema, relationships, output fields and run
 limitations are described in [DATA_GENERATION_GUIDE.md](DATA_GENERATION_GUIDE.md).
+
+## Train the Validation Checker
+
+To install the optional modeling dependencies and run the split-safe training
+and evaluation pipeline after generating `data\seed_0`:
+
+```powershell
+python -m pip install -e ".[modeling]"
+jupyter nbconvert --to notebook --execute notebooks\preprocess_features.ipynb --output-dir notebooks\output
+jupyter nbconvert --to notebook --execute notebooks\eda.ipynb --output-dir notebooks\output
+python notebooks\train_validation_checker.py
+```
+
+The preprocessing and EDA notebooks read only train and validation. Synthetic
+party-name and quantity variants already exist as submissions in the generated
+database; the trainer does not create another copy. It recomputes features from
+the raw documents and compares a baseline excluding `is_synthetic` rows with
+the full augmented development set. The generator leaves supporting documents
+unchanged and updates invoice line totals and invoice totals for quantity edits.
+
+The script fits both a no-synthetic baseline and an augmented model for
+Logistic Regression, Random Forest, and XGBoost. Hyperparameters are selected
+using five-fold `StratifiedGroupKFold` on train plus validation, grouped by
+`family_id`; the decision threshold is selected from pooled out-of-fold F1.
+The baseline excludes rows labelled synthetic, while the augmented run uses
+all generated train/validation rows. Only after all six models and thresholds
+are fixed does the trainer read test data for final aggregate evaluation. It
+does not save test rows, features, or predictions.
+
+The classifier predicts altered invoices only. Duplicate submissions remain
+negative examples, and duplicate-detection features are excluded. In the base
+dataset, the family-based test split contains two alteration types held out
+from train and validation: quantity-changed and party-name-changed. Synthetic
+rows add these types to augmented development data without sharing families
+across CV folds or with test. The output reports their recall both individually
+and as previously unseen types relative to the base data.
+
+Before model scoring, the hybrid checker flags a normalized party-name
+mismatch (`seller_match`, `buyer_match`, `consignee_match`, or name similarity
+below 1) or a quantity mismatch (`qty_diff != 0` or `max_abs_qty_rel > 1e-9`).
+Other rows proceed to the model. Rule-only and hybrid results are reported
+alongside model-only metrics. Synthetic positives make the party/quantity
+rules observable during development, but their performance on synthetic data
+does not establish performance on real alterations.
+
+The script writes augmented development features, the synthetic mutation log,
+grouped-CV folds, class distributions, baseline-versus-augmented model metrics,
+test metrics, per-alteration recall, and previously-seen/unseen recall under
+`notebooks\output\`. The metrics include precision, recall, F1, average-
+precision PR-AUC, false-positive rate, and confusion-matrix counts.
 
 ## Check Python syntax
 

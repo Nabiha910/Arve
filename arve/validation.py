@@ -11,6 +11,7 @@ import re
 import sqlite3
 
 from .allocation import largest_remainder, round_half_up, submission_counts
+from .augmentation import SYNTHETIC_TYPES, synthetic_copy_count
 from .config import ALTERATIONS, CATEGORIES, COUNTRIES, ValidatedConfig
 from .normalization import Normalizer
 from .schema import FORBIDDEN_FEATURE_TOKENS, HIDDEN_EXPORTS, INVOICE_FLAT_COLUMNS, VISIBLE_EXPORTS
@@ -89,6 +90,7 @@ class IntegrityValidator:
         self._check_invoices()
         self._check_labels_and_mutations()
         self._check_splits()
+        self._check_synthetic_augmentation()
         self._check_exporter_skew()
         if self.exports is not None:
             self._check_exports()
@@ -126,22 +128,42 @@ class IntegrityValidator:
     def _check_counts(self):
         expected = submission_counts(self.config.shipments)
         self.expect(len(self.shipments) == self.config.shipments, "counts.shipments", f"expected {self.config.shipments}")
-        self.expect(len(self.submissions) == expected["submissions"], "counts.submissions", f"expected {expected['submissions']}")
         self.expect(sum(row["is_base"] for row in self.submissions.values()) == self.config.shipments, "counts.base", "base submission count mismatch")
         labels = list(self.labels.values())
-        clean = sum(row["is_altered"] == "N" and row["is_duplicate"] == "N" for row in labels)
-        altered = sum(row["is_altered"] == "Y" for row in labels)
-        duplicates = sum(row["is_duplicate"] == "Y" for row in labels)
+        original_labels = [row for row in labels if not row["is_synthetic"]]
+        clean = sum(row["is_altered"] == "N" and row["is_duplicate"] == "N" for row in original_labels)
+        altered = sum(row["is_altered"] == "Y" for row in original_labels)
+        duplicates = sum(row["is_duplicate"] == "Y" for row in original_labels)
+        clean_by_split = Counter(
+            row["split"]
+            for row in original_labels
+            if row["is_altered"] == "N" and row["is_duplicate"] == "N"
+        )
+        expected_synthetic = sum(
+            2 * synthetic_copy_count(clean_by_split[split_name])
+            for split_name in ("train", "val")
+        )
+        self.expect(
+            len(self.submissions) == expected["submissions"] + expected_synthetic,
+            "counts.submissions",
+            f"expected {expected['submissions'] + expected_synthetic}",
+        )
         self.expect(clean == expected["clean"], "counts.clean", f"expected {expected['clean']}, got {clean}")
         self.expect(altered == expected["altered"], "counts.altered", f"expected {expected['altered']}, got {altered}")
         self.expect(duplicates == expected["duplicates"], "counts.duplicates", f"expected {expected['duplicates']}, got {duplicates}")
+        self.expect(
+            sum(row["is_altered"] == "Y" for row in labels)
+            == expected["altered"] + expected_synthetic,
+            "counts.altered_with_synthetic",
+            "altered total must include the expected synthetic positives",
+        )
         category_counts = Counter(row["commodity_category"] for row in self.shipments.values())
         expected_categories = largest_remainder(self.config.shipments, self.data["sampling"]["category_weights"], CATEGORIES)
         self.expect(dict(category_counts) == expected_categories, "counts.categories", f"expected exact quotas {expected_categories}")
-        alteration_counts = Counter(row["alteration_type"] for row in labels if row["alteration_type"])
+        alteration_counts = Counter(row["alteration_type"] for row in original_labels if row["alteration_type"])
         expected_alterations = largest_remainder(expected["altered"], {key: 1 for key in ALTERATIONS}, ALTERATIONS)
         self.expect(dict(alteration_counts) == expected_alterations, "counts.alterations", f"expected exact quotas {expected_alterations}")
-        duplicate_counts = Counter(row["duplicate_type"] for row in labels if row["duplicate_type"])
+        duplicate_counts = Counter(row["duplicate_type"] for row in original_labels if row["duplicate_type"])
         expected_duplicates = largest_remainder(expected["duplicates"], self.data["duplicates"]["weights"], ("exact_copy", "near_copy", "other_bank_resubmission"))
         self.expect(dict(duplicate_counts) == expected_duplicates, "counts.duplicate_types", f"expected exact quotas {expected_duplicates}")
         near_invoices = {
@@ -521,11 +543,23 @@ class IntegrityValidator:
             altered = label["is_altered"] == "Y"
             duplicate = label["is_duplicate"] == "Y"
             self.expect(not (altered and duplicate), path, "altered and duplicate labels are mutually exclusive")
-            self.expect((submission["is_base"] == 1) != duplicate, path, "base/duplicate submission label mismatch")
+            if label["is_synthetic"]:
+                self.expect(
+                    submission["is_base"] == 0 and not duplicate,
+                    path,
+                    "synthetic submissions cannot be base or duplicate rows",
+                )
+            else:
+                self.expect((submission["is_base"] == 1) != duplicate, path, "base/duplicate submission label mismatch")
             logs = self.mutations[invoice_id]
             self._check_numeric_only_mutations(invoice_id, logs)
             if altered:
-                self.expect(label["alteration_type"] in ALTERATIONS and label["duplicate_type"] is None and label["original_invoice_id"] is None, path, "invalid altered label")
+                valid_origin = (
+                    label["original_invoice_id"] is not None
+                    if label["is_synthetic"]
+                    else label["original_invoice_id"] is None
+                )
+                self.expect(label["alteration_type"] in ALTERATIONS and label["duplicate_type"] is None and valid_origin, path, "invalid altered label")
                 self.expect(bool(logs) and all(row["mutation_type"] == label["alteration_type"] for row in logs), path + ".mutation_log", "altered invoice must have matching mutation log entries")
             elif duplicate:
                 self.expect(label["alteration_type"] is None and label["duplicate_type"] in ("exact_copy", "near_copy", "other_bank_resubmission"), path, "invalid duplicate label")
@@ -553,6 +587,8 @@ class IntegrityValidator:
             else:
                 self.expect(label["alteration_type"] is None and label["duplicate_type"] is None and label["original_invoice_id"] is None, path, "invalid clean label")
                 self.expect(not logs, path + ".mutation_log", "clean invoice must not have mutations")
+            if not label["is_synthetic"]:
+                self.expect(label["source_submission_id"] is None, path + ".source_submission_id", "original submissions cannot have a synthetic source")
             expected_fields = {
                 "amount_changed": {"unit_price", "line_total", "total_value"},
                 "quantity_changed": {"qty", "line_total", "total_value", "number_of_goods"},
@@ -646,8 +682,66 @@ class IntegrityValidator:
             self.expect(label["family_id"] in self.split, path, "label family is absent from split table")
             if label["family_id"] in self.split:
                 self.expect(label["split"] == self.split[label["family_id"]], path, "label and family split differ")
-            if label["alteration_type"] in held_out:
+            if label["alteration_type"] in held_out and not label["is_synthetic"]:
                 self.expect(label["split"] == "test", path, "held-out alteration family is not in test")
+
+    def _check_synthetic_augmentation(self):
+        labels_by_submission = {
+            self.invoices[invoice_id]["submission_id"]: label
+            for invoice_id, label in self.labels.items()
+        }
+        sources_by_group = defaultdict(set)
+        synthetic_counts = Counter()
+        clean_counts = Counter()
+        for label in self.labels.values():
+            if not label["is_synthetic"]:
+                if label["is_altered"] == "N" and label["is_duplicate"] == "N":
+                    clean_counts[label["split"]] += 1
+                continue
+
+            path = f"synthetic.{label['invoice_id']}"
+            synthetic_counts[(label["split"], label["alteration_type"])] += 1
+            self.expect(label["split"] in ("train", "val"), path, "synthetic rows cannot enter test")
+            self.expect(label["is_altered"] == "Y" and label["is_duplicate"] == "N", path, "synthetic rows must be altered non-duplicates")
+            self.expect(label["alteration_type"] in SYNTHETIC_TYPES, path, "unsupported synthetic alteration type")
+            source_id = label["source_submission_id"]
+            source_label = labels_by_submission.get(source_id)
+            source_submission = self.submissions.get(source_id)
+            self.expect(source_label is not None and source_submission is not None, path, "synthetic source submission is missing")
+            if source_label is None or source_submission is None:
+                continue
+            source_invoice = self.invoices[source_submission["invoice_id"]]
+            self.expect(source_label["is_altered"] == "N" and source_label["is_duplicate"] == "N", path, "synthetic source must be clean and non-duplicate")
+            self.expect(not source_label["is_synthetic"], path, "synthetic source cannot itself be synthetic")
+            self.expect(source_label["family_id"] == label["family_id"], path, "synthetic source family changed")
+            self.expect(source_label["split"] == label["split"], path, "synthetic source split changed")
+            self.expect(source_invoice["invoice_id"] == label["original_invoice_id"], path, "synthetic source invoice link is inconsistent")
+            self.expect(source_submission["is_base"] == 1, path, "synthetic source must be a base clean submission")
+            sources_by_group[(label["split"], label["alteration_type"])].add(source_id)
+
+        for split_name in ("train", "val"):
+            per_type = synthetic_copy_count(clean_counts[split_name])
+            for mutation_type in SYNTHETIC_TYPES:
+                count = synthetic_counts[(split_name, mutation_type)]
+                self.expect(
+                    count == per_type,
+                    f"synthetic.counts.{split_name}.{mutation_type}",
+                    f"expected {per_type}, got {count}",
+                )
+            party_sources = sources_by_group[(split_name, SYNTHETIC_TYPES[0])]
+            quantity_sources = sources_by_group[(split_name, SYNTHETIC_TYPES[1])]
+            self.expect(
+                not party_sources.intersection(quantity_sources),
+                f"synthetic.sources.{split_name}",
+                "party and quantity source invoices must be disjoint",
+            )
+        self.expect(
+            synthetic_counts[("test", SYNTHETIC_TYPES[0])]
+            + synthetic_counts[("test", SYNTHETIC_TYPES[1])]
+            == 0,
+            "synthetic.test",
+            "test split cannot contain synthetic augmentation",
+        )
 
     def _check_exporter_skew(self):
         top = self.report_top = round_half_up(Decimal(self.data["parties"]["exporters"]) * Decimal(str(self.data["parties"]["top_fraction"])))

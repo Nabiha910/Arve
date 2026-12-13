@@ -71,7 +71,7 @@ def _table_rows(connection, table, columns, order_by):
     return [dict(row) for row in connection.execute(sql)]
 
 
-def invoice_flat_rows(connection):
+def invoice_flat_rows(connection, splits=None):
     sql = """
         SELECT
           s.submission_id, s.submitted_bank_id, s.submission_date,
@@ -133,21 +133,71 @@ def invoice_flat_rows(connection):
         LEFT JOIN banks b ON b.bank_id = f.bank_id
         ORDER BY s.submission_id
     """
+    params = ()
+    if splits is not None:
+        splits = tuple(splits)
+        if not splits:
+            return []
+        placeholders = ", ".join("?" for _ in splits)
+        sql = sql.replace(
+            "ORDER BY s.submission_id",
+            (
+                "WHERE EXISTS ("
+                "SELECT 1 FROM labels l "
+                "WHERE l.invoice_id = i.invoice_id "
+                f"AND l.split IN ({placeholders})"
+                ") ORDER BY s.submission_id"
+            ),
+        )
+        params = splits
+
     quantities = {}
     counts = {}
-    for row in connection.execute(
-        "SELECT submission_id, qty FROM line_items WHERE doc_type = 'invoice' ORDER BY submission_id, line_no"
-    ):
+    line_sql = (
+        "SELECT submission_id, qty FROM line_items "
+        "WHERE doc_type = 'invoice'"
+    )
+    line_params = ()
+    if splits is not None:
+        placeholders = ", ".join("?" for _ in splits)
+        line_sql += (
+            " AND submission_id IN ("
+            "SELECT i.submission_id FROM invoices i "
+            "JOIN labels l ON l.invoice_id = i.invoice_id "
+            f"WHERE l.split IN ({placeholders})"
+            ")"
+        )
+        line_params = splits
+    line_sql += " ORDER BY submission_id, line_no"
+    for row in connection.execute(line_sql, line_params):
         counts[row["submission_id"]] = counts.get(row["submission_id"], 0) + 1
         quantities[row["submission_id"]] = quantities.get(row["submission_id"], Decimal(0)) + Normalizer.quantity(row["qty"])
     result = []
-    for raw in connection.execute(sql):
+    for raw in connection.execute(sql, params):
         row = dict(raw)
         submission_id = row["submission_id"]
         row["n_lines"] = counts.get(submission_id, 0)
         row["total_qty"] = quantities.get(submission_id, Decimal(0))
         result.append(row)
     return result
+
+
+def line_items_for_splits(connection, splits):
+    splits = tuple(splits)
+    if not splits:
+        return []
+    placeholders = ", ".join("?" for _ in splits)
+    sql = f"""
+        SELECT li.submission_id, li.doc_type, li.doc_id, li.line_no, li.hs_code,
+               li.description, li.qty, li.unit, li.unit_price, li.line_total,
+               li.shipment_id
+        FROM line_items li
+        JOIN shipments sh ON sh.shipment_id = li.shipment_id
+        JOIN split sp ON sp.family_id = sh.family_id
+        WHERE sp.split IN ({placeholders})
+        ORDER BY li.shipment_id, li.doc_type, li.submission_id, li.line_no
+    """
+    return [dict(row) for row in connection.execute(sql, splits)]
 
 
 def export_csvs(connection, directory):

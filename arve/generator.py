@@ -9,6 +9,7 @@ import math
 import random
 import re
 
+from .augmentation import SYNTHETIC_SEED, SYNTHETIC_TYPES, synthetic_copy_count
 from .allocation import (
     capped_line_weights,
     exporter_assignment,
@@ -58,6 +59,7 @@ class DatasetGenerator:
         self._apply_alterations()
         self._build_duplicates()
         self._build_splits_and_labels()
+        self._augment_development()
         self._build_report()
         return self.rows, self.report
 
@@ -472,7 +474,7 @@ class DatasetGenerator:
                 "line_row_indices": tuple(range(len(self.rows["line_items"]) - len(invoice_lines), len(self.rows["line_items"]))),
             })
         self.report["exporter_skew"] = skew
-        self.report["expected_counts"] = counts
+        self.report["base_expected_counts"] = counts
 
     def _add_lines(self, shipment_id, submission_id, doc_type, doc_id, templates):
         rows = []
@@ -814,6 +816,7 @@ class DatasetGenerator:
         forced = [record["shipment"]["family_id"] for record in self.base_records if record.get("alteration_type") in held_out]
         families = [shipment["family_id"] for shipment in self.rows["shipments"]]
         split = family_splits(families, forced, self.data["split"]["proportions"], self.rng)
+        self.family_split = split
         self.rows["split"] = [{"family_id": family, "split": label} for family, label in split.items()]
         for record in self.base_records:
             invoice = record["invoice"]
@@ -825,7 +828,112 @@ class DatasetGenerator:
                 "is_duplicate": "Y" if duplicate else "N", "duplicate_type": record.get("duplicate_type"),
                 "original_invoice_id": record.get("original_invoice_id"),
                 "family_id": record["shipment"]["family_id"], "split": split[record["shipment"]["family_id"]],
+                "is_synthetic": 0, "source_submission_id": None,
             })
+
+    def _augment_development(self):
+        rng = self.rng
+        self.rng = random.Random(SYNTHETIC_SEED)
+        sources = {
+            split_name: sorted(
+                (
+                    record
+                    for record in self.base_records
+                    if "alteration_type" not in record
+                    and "duplicate_type" not in record
+                    and self.family_split[record["shipment"]["family_id"]] == split_name
+                ),
+                key=lambda record: record["submission"]["submission_id"],
+            )
+            for split_name in ("train", "val")
+        }
+        try:
+            for split_name, clean_records in sources.items():
+                copy_count = synthetic_copy_count(len(clean_records))
+                if 2 * copy_count > len(clean_records):
+                    raise GenerationError(
+                        f"not enough clean {split_name} invoices for disjoint augmentation"
+                    )
+                selected = self.rng.sample(clean_records, 2 * copy_count)
+                selections = (
+                    (SYNTHETIC_TYPES[0], selected[:copy_count]),
+                    (SYNTHETIC_TYPES[1], selected[copy_count:]),
+                )
+                used_sources = set()
+                for mutation_type, selected_records in selections:
+                    for source in selected_records:
+                        source_submission_id = source["submission"]["submission_id"]
+                        if source_submission_id in used_sources:
+                            raise AssertionError(
+                                "party and quantity source invoices must be disjoint"
+                            )
+                        used_sources.add(source_submission_id)
+                        self._add_synthetic_submission(source, mutation_type)
+        finally:
+            self.rng = rng
+
+    def _add_synthetic_submission(self, source, mutation_type):
+        invoice = deepcopy(source["invoice"])
+        invoice["invoice_id"] = self._invoice_id()
+        invoice["submission_id"] = self._submission_id()
+        submission = deepcopy(source["submission"])
+        submission.update(
+            {
+                "submission_id": invoice["submission_id"],
+                "invoice_id": invoice["invoice_id"],
+                "is_base": 0,
+            }
+        )
+        lines = deepcopy(source["invoice_lines"])
+        for line in lines:
+            line["line_id"] = self._line_id()
+            line["submission_id"] = submission["submission_id"]
+            line["doc_id"] = invoice["invoice_no"]
+
+        mutation_source = {
+            "shipment": source["shipment"],
+            "submission": submission,
+            "invoice": invoice,
+            "invoice_lines": lines,
+            "templates": source["templates"],
+        }
+        invoice, lines, changes, change_percent, forced_min_step = (
+            self._mutate_with_retries(mutation_source, mutation_type)
+        )
+        record = {
+            **mutation_source,
+            "invoice": invoice,
+            "invoice_lines": lines,
+            "alteration_type": mutation_type,
+            "is_synthetic": 1,
+            "source_submission_id": source["submission"]["submission_id"],
+            "original_invoice_id": source["invoice"]["invoice_id"],
+        }
+        self.rows["invoices"].append(invoice)
+        self.rows["submissions"].append(submission)
+        self.rows["line_items"].extend(lines)
+        self.base_records.append(record)
+        self._log(
+            invoice["invoice_id"],
+            mutation_type,
+            changes,
+            change_percent,
+            forced_min_step,
+        )
+        self.rows["labels"].append(
+            {
+                "invoice_id": invoice["invoice_id"],
+                "is_altered": "Y",
+                "alteration_type": mutation_type,
+                "is_duplicate": "N",
+                "duplicate_type": None,
+                "original_invoice_id": source["invoice"]["invoice_id"],
+                "family_id": source["shipment"]["family_id"],
+                "split": self.family_split[source["shipment"]["family_id"]],
+                "is_synthetic": 1,
+                "source_submission_id": source["submission"]["submission_id"],
+            }
+        )
 
     def _build_report(self):
         labels = self.rows["labels"]
@@ -857,6 +965,7 @@ class DatasetGenerator:
         invoice_lines = Counter(
             line["submission_id"] for line in self.rows["line_items"] if line["doc_type"] == "invoice"
         )
+        synthetic_labels = [row for row in labels if row["is_synthetic"]]
         self.report.update({
             "seed": self.config.seed,
             "base_shipments": self.shipments,
@@ -874,6 +983,24 @@ class DatasetGenerator:
             "clean": sum(row["is_altered"] == "N" and row["is_duplicate"] == "N" for row in labels),
             "altered": sum(row["is_altered"] == "Y" for row in labels),
             "duplicates": sum(row["is_duplicate"] == "Y" for row in labels),
+            "synthetic": {
+                "seed": SYNTHETIC_SEED,
+                "clean_fraction_per_type": "0.03",
+                "total": len(synthetic_labels),
+                "by_type": dict(Counter(row["alteration_type"] for row in synthetic_labels)),
+                "by_split": dict(Counter(row["split"] for row in synthetic_labels)),
+            },
+            "expected_counts": {
+                "base_submissions": self.report["base_expected_counts"]["submissions"],
+                "submissions": len(labels),
+                "clean": sum(
+                    row["is_altered"] == "N" and row["is_duplicate"] == "N"
+                    for row in labels
+                ),
+                "altered": sum(row["is_altered"] == "Y" for row in labels),
+                "duplicates": sum(row["is_duplicate"] == "Y" for row in labels),
+                "synthetic": len(synthetic_labels),
+            },
             "category_counts": dict(Counter(row["commodity_category"] for row in shipments)),
             "alteration_counts": dict(Counter(row["alteration_type"] for row in labels if row["alteration_type"])),
             "forced_min_step_counts": forced_min_step_counts,
