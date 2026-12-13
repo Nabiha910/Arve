@@ -214,17 +214,17 @@ and evaluation pipeline after generating `data\seed_0`:
 
 ```powershell
 python -m pip install -e ".[modeling]"
-jupyter nbconvert --to notebook --execute notebooks\preprocess_features.ipynb --output-dir notebooks\output
-jupyter nbconvert --to notebook --execute notebooks\eda.ipynb --output-dir notebooks\output
 python notebooks\train_validation_checker.py
 ```
 
-The preprocessing and EDA notebooks read only train and validation. Synthetic
-party-name and quantity variants already exist as submissions in the generated
-database; the trainer does not create another copy. It recomputes features from
-the raw documents and compares a baseline excluding `is_synthetic` rows with
-the full augmented development set. The generator leaves supporting documents
-unchanged and updates invoice line totals and invoice totals for quantity edits.
+The preprocessing and EDA notebooks are optional and read only train and
+validation. They build features in memory, display tables/plots inline, and do
+not write intermediate CSVs or image files. Synthetic party-name and quantity
+variants already exist as submissions in the generated database; the trainer
+does not create another copy. It recomputes features from the raw documents and
+compares a baseline excluding `is_synthetic` rows with the full augmented
+development set. The generator leaves supporting documents unchanged and
+updates invoice line totals and invoice totals for quantity edits.
 
 The script fits both a no-synthetic baseline and an augmented model for
 Logistic Regression, Random Forest, and XGBoost. Hyperparameters are selected
@@ -251,11 +251,11 @@ alongside model-only metrics. Synthetic positives make the party/quantity
 rules observable during development, but their performance on synthetic data
 does not establish performance on real alterations.
 
-The script writes augmented development features, the synthetic mutation log,
-grouped-CV folds, class distributions, baseline-versus-augmented model metrics,
-test metrics, per-alteration recall, and previously-seen/unseen recall under
-`notebooks\output\`. The metrics include precision, recall, F1, average-
-precision PR-AUC, false-positive rate, and confusion-matrix counts.
+The script writes only aggregate result CSVs under `notebooks\output\`:
+baseline-versus-augmented model comparison, test metrics including the mismatch
+rules, per-alteration test recall, and seen/unseen test recall. It does not
+export development feature rows, mutation logs, CV fold rows, or test rows,
+features, and predictions.
 
 ## Check Python syntax
 

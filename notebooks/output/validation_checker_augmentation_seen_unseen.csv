@@ -1,0 +1,27 @@
+dataset,model,approach,status_before_augmentation,test_positives,caught,missed,recall,test_fp,test_false_positive_rate
+augmented,Logistic Regression,model_only,seen,48,44,4,0.9166666666666666,13,0.015834348355663823
+augmented,Logistic Regression,model_only,unseen,175,175,0,1.0,13,0.015834348355663823
+augmented,Logistic Regression,model_plus_rules,seen,48,44,4,0.9166666666666666,13,0.015834348355663823
+augmented,Logistic Regression,model_plus_rules,unseen,175,175,0,1.0,13,0.015834348355663823
+augmented,Random Forest,model_only,seen,48,48,0,1.0,11,0.013398294762484775
+augmented,Random Forest,model_only,unseen,175,175,0,1.0,11,0.013398294762484775
+augmented,Random Forest,model_plus_rules,seen,48,48,0,1.0,11,0.013398294762484775
+augmented,Random Forest,model_plus_rules,unseen,175,175,0,1.0,11,0.013398294762484775
+augmented,XGBoost,model_only,seen,48,47,1,0.9791666666666666,9,0.010962241169305725
+augmented,XGBoost,model_only,unseen,175,174,1,0.9942857142857143,9,0.010962241169305725
+augmented,XGBoost,model_plus_rules,seen,48,47,1,0.9791666666666666,9,0.010962241169305725
+augmented,XGBoost,model_plus_rules,unseen,175,175,0,1.0,9,0.010962241169305725
+baseline,Logistic Regression,model_only,seen,48,39,9,0.8125,8,0.0097442143727162
+baseline,Logistic Regression,model_only,unseen,175,13,162,0.07428571428571429,8,0.0097442143727162
+baseline,Logistic Regression,model_plus_rules,seen,48,39,9,0.8125,8,0.0097442143727162
+baseline,Logistic Regression,model_plus_rules,unseen,175,175,0,1.0,8,0.0097442143727162
+baseline,Random Forest,model_only,seen,48,48,0,1.0,10,0.012180267965895249
+baseline,Random Forest,model_only,unseen,175,80,95,0.45714285714285713,10,0.012180267965895249
+baseline,Random Forest,model_plus_rules,seen,48,48,0,1.0,10,0.012180267965895249
+baseline,Random Forest,model_plus_rules,unseen,175,175,0,1.0,10,0.012180267965895249
+baseline,XGBoost,model_only,seen,48,44,4,0.9166666666666666,8,0.0097442143727162
+baseline,XGBoost,model_only,unseen,175,0,175,0.0,8,0.0097442143727162
+baseline,XGBoost,model_plus_rules,seen,48,44,4,0.9166666666666666,8,0.0097442143727162
+baseline,XGBoost,model_plus_rules,unseen,175,175,0,1.0,8,0.0097442143727162
+shared_rules,Mismatch rules,rules_only,seen,48,0,48,0.0,0,0.0
+shared_rules,Mismatch rules,rules_only,unseen,175,175,0,1.0,0,0.0

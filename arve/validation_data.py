@@ -72,26 +72,3 @@ def load_test_documents(
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Load test only for final evaluation after model selection and fitting."""
     return _read_split_documents(database_path, ("test",))
-
-
-def load_development_mutation_log(database_path: Path) -> pd.DataFrame:
-    """Load mutation records for synthetic train/validation invoices only."""
-    connection = sqlite3.connect(database_path)
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA query_only = ON")
-    try:
-        rows = connection.execute(
-            """
-            SELECT s.submission_id, l.family_id, l.split, m.mutation_type,
-                   m.field, m.old, m.new, m.change_percent, m.forced_min_step
-            FROM mutation_log m
-            JOIN labels l ON l.invoice_id = m.invoice_id
-            JOIN invoices i ON i.invoice_id = l.invoice_id
-            JOIN submissions s ON s.submission_id = i.submission_id
-            WHERE l.is_synthetic = 1 AND l.split IN ('train', 'val')
-            ORDER BY s.submission_id, m.mutation_id
-            """
-        )
-        return pd.DataFrame([dict(row) for row in rows])
-    finally:
-        connection.close()
