@@ -140,7 +140,7 @@ class IntegrityValidator:
             if row["is_altered"] == "N" and row["is_duplicate"] == "N"
         )
         expected_synthetic = sum(
-            2 * synthetic_copy_count(clean_by_split[split_name])
+            len(SYNTHETIC_TYPES) * synthetic_copy_count(clean_by_split[split_name])
             for split_name in ("train", "val")
         )
         self.expect(
@@ -690,7 +690,7 @@ class IntegrityValidator:
             self.invoices[invoice_id]["submission_id"]: label
             for invoice_id, label in self.labels.items()
         }
-        sources_by_group = defaultdict(set)
+        sources_by_group = defaultdict(list)
         synthetic_counts = Counter()
         clean_counts = Counter()
         for label in self.labels.values():
@@ -717,10 +717,11 @@ class IntegrityValidator:
             self.expect(source_label["split"] == label["split"], path, "synthetic source split changed")
             self.expect(source_invoice["invoice_id"] == label["original_invoice_id"], path, "synthetic source invoice link is inconsistent")
             self.expect(source_submission["is_base"] == 1, path, "synthetic source must be a base clean submission")
-            sources_by_group[(label["split"], label["alteration_type"])].add(source_id)
+            sources_by_group[(label["split"], label["alteration_type"])].append(source_id)
 
         for split_name in ("train", "val"):
             per_type = synthetic_copy_count(clean_counts[split_name])
+            used_sources = set()
             for mutation_type in SYNTHETIC_TYPES:
                 count = synthetic_counts[(split_name, mutation_type)]
                 self.expect(
@@ -728,16 +729,20 @@ class IntegrityValidator:
                     f"synthetic.counts.{split_name}.{mutation_type}",
                     f"expected {per_type}, got {count}",
                 )
-            party_sources = sources_by_group[(split_name, SYNTHETIC_TYPES[0])]
-            quantity_sources = sources_by_group[(split_name, SYNTHETIC_TYPES[1])]
-            self.expect(
-                not party_sources.intersection(quantity_sources),
-                f"synthetic.sources.{split_name}",
-                "party and quantity source invoices must be disjoint",
-            )
+                sources = sources_by_group[(split_name, mutation_type)]
+                self.expect(
+                    len(sources) == len(set(sources)),
+                    f"synthetic.sources.{split_name}.{mutation_type}",
+                    "a clean source invoice was copied more than once",
+                )
+                self.expect(
+                    not used_sources.intersection(sources),
+                    f"synthetic.sources.{split_name}",
+                    "synthetic alteration source invoices must be disjoint",
+                )
+                used_sources.update(sources)
         self.expect(
-            synthetic_counts[("test", SYNTHETIC_TYPES[0])]
-            + synthetic_counts[("test", SYNTHETIC_TYPES[1])]
+            sum(synthetic_counts[("test", mutation_type)] for mutation_type in SYNTHETIC_TYPES)
             == 0,
             "synthetic.test",
             "test split cannot contain synthetic augmentation",

@@ -1,4 +1,4 @@
-"""Compare baseline and synthetically augmented validation-checker models."""
+"""Train and evaluate validation-checker models on the generated dataset."""
 
 from __future__ import annotations
 
@@ -174,12 +174,12 @@ def search_spaces() -> dict[str, list[dict[str, Any]]]:
 
 
 def fit_development_models(
-    frame: pd.DataFrame, features: list[str], dataset: str
+    frame: pd.DataFrame, features: list[str]
 ) -> tuple[dict[str, dict[str, Any]], pd.DataFrame]:
     if set(frame["split"]) != {"train", "val"}:
-        raise ValueError(f"{dataset} training data must contain only train and val.")
+        raise ValueError("Training data must contain only train and val.")
     if frame["submission_id"].duplicated().any():
-        raise ValueError(f"{dataset} training submission IDs are not unique.")
+        raise ValueError("Training submission IDs are not unique.")
     if frame[features].isna().all(axis=None):
         raise ValueError("All validation features are empty.")
 
@@ -255,7 +255,6 @@ def fit_development_models(
         }
         metric_rows.append(
             {
-                "dataset": dataset,
                 "model": model_name,
                 "selected_parameters": json.dumps(best_parameters, sort_keys=True),
                 "threshold_from_oof_f1": threshold,
@@ -275,10 +274,9 @@ def fit_development_models(
 def final_test_evaluation(
     test: pd.DataFrame,
     test_features: pd.DataFrame,
-    baseline_models: dict[str, dict[str, Any]],
-    augmented_models: dict[str, dict[str, Any]],
+    models: dict[str, dict[str, Any]],
     features: list[str],
-    baseline_development: pd.DataFrame,
+    development_labels: pd.DataFrame,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     if set(test["split"]) != {"test"}:
         raise ValueError("Final evaluation must contain only the held-out test split.")
@@ -299,7 +297,6 @@ def final_test_evaluation(
     rule_metrics = measure(target, rule_flags.astype(float).to_numpy(), 0.5)
     metric_rows = [
         {
-            "dataset": "shared_rules",
             "model": "Mismatch rules",
             "approach": "rules_only",
             "threshold": np.nan,
@@ -307,56 +304,49 @@ def final_test_evaluation(
         }
     ]
     type_rows = []
-    models_by_dataset = {
-        "baseline": baseline_models,
-        "augmented": augmented_models,
-    }
-    for dataset, models in models_by_dataset.items():
-        for model_name, bundle in models.items():
-            probabilities = bundle["estimator"].predict_proba(
-                test_frame[features]
-            )[:, 1]
-            threshold = float(bundle["threshold"])
-            model_predictions = probabilities >= threshold
-            for approach, predictions in (
-                ("model_only", model_predictions),
-                ("model_plus_rules", model_predictions | rule_flags.to_numpy()),
+    for model_name, bundle in models.items():
+        probabilities = bundle["estimator"].predict_proba(
+            test_frame[features]
+        )[:, 1]
+        threshold = float(bundle["threshold"])
+        model_predictions = probabilities >= threshold
+        for approach, predictions in (
+            ("model_only", model_predictions),
+            ("model_plus_rules", model_predictions | rule_flags.to_numpy()),
+        ):
+            if approach == "model_plus_rules":
+                scores = np.where(rule_flags.to_numpy(), 1.0, probabilities)
+            else:
+                scores = probabilities
+            metrics = measure(target, scores, threshold)
+            metric_rows.append(
+                {
+                    "model": model_name,
+                    "approach": approach,
+                    "threshold": threshold,
+                    **metrics,
+                }
+            )
+            evaluated = test_frame[["alteration_type"]].copy()
+            evaluated["target"] = target.to_numpy()
+            evaluated["prediction"] = predictions.astype(int)
+            positives = evaluated.loc[evaluated["target"] == 1]
+            for alteration_type, group in positives.groupby(
+                "alteration_type", dropna=False
             ):
-                if approach == "model_plus_rules":
-                    scores = np.where(rule_flags.to_numpy(), 1.0, probabilities)
-                else:
-                    scores = probabilities
-                metrics = measure(target, scores, threshold)
-                metric_rows.append(
+                positive_count = len(group)
+                caught = int(group["prediction"].sum())
+                type_rows.append(
                     {
-                        "dataset": dataset,
                         "model": model_name,
                         "approach": approach,
-                        "threshold": threshold,
-                        **metrics,
+                        "alteration_type": alteration_type,
+                        "test_positives": positive_count,
+                        "caught": caught,
+                        "missed": positive_count - caught,
+                        "recall": caught / positive_count if positive_count else np.nan,
                     }
                 )
-                evaluated = test_frame[["alteration_type"]].copy()
-                evaluated["target"] = target.to_numpy()
-                evaluated["prediction"] = predictions.astype(int)
-                positives = evaluated.loc[evaluated["target"] == 1]
-                for alteration_type, group in positives.groupby(
-                    "alteration_type", dropna=False
-                ):
-                    positive_count = len(group)
-                    caught = int(group["prediction"].sum())
-                    type_rows.append(
-                        {
-                            "dataset": dataset,
-                            "model": model_name,
-                            "approach": approach,
-                            "alteration_type": alteration_type,
-                            "test_positives": positive_count,
-                            "caught": caught,
-                            "missed": positive_count - caught,
-                            "recall": caught / positive_count if positive_count else np.nan,
-                        }
-                    )
 
     positives = test_frame.loc[target == 1, ["alteration_type"]].copy()
     positives["prediction"] = rule_flags.loc[target == 1].astype(int).to_numpy()
@@ -365,7 +355,6 @@ def final_test_evaluation(
         caught = int(group["prediction"].sum())
         type_rows.append(
             {
-                "dataset": "shared_rules",
                 "model": "Mismatch rules",
                 "approach": "rules_only",
                 "alteration_type": alteration_type,
@@ -377,9 +366,9 @@ def final_test_evaluation(
         )
 
     seen_types = set(
-        baseline_development.loc[
-            (baseline_development["y_altered"] == 1)
-            & baseline_development["alteration_type"].notna(),
+        development_labels.loc[
+            (development_labels["is_altered"] == "Y")
+            & development_labels["alteration_type"].notna(),
             "alteration_type",
         ]
     )
@@ -388,7 +377,7 @@ def final_test_evaluation(
         status_rows.append(
             {
                 **row,
-                "status_before_augmentation": (
+                "development_type_status": (
                     "seen" if row["alteration_type"] in seen_types else "unseen"
                 ),
             }
@@ -396,24 +385,22 @@ def final_test_evaluation(
     by_type = pd.DataFrame(status_rows)
     seen_unseen_rows = []
     for keys, group in by_type.groupby(
-        ["dataset", "model", "approach", "status_before_augmentation"]
+        ["model", "approach", "development_type_status"]
     ):
-        dataset, model, approach, status = keys
+        model, approach, status = keys
         total = int(group["test_positives"].sum())
         caught = int(group["caught"].sum())
         metric = next(
             row
             for row in metric_rows
-            if row["dataset"] == dataset
-            and row["model"] == model
+            if row["model"] == model
             and row["approach"] == approach
         )
         seen_unseen_rows.append(
             {
-                "dataset": dataset,
                 "model": model,
                 "approach": approach,
-                "status_before_augmentation": status,
+                "development_type_status": status,
                 "test_positives": total,
                 "caught": caught,
                 "missed": total - caught,
@@ -429,91 +416,59 @@ def final_test_evaluation(
     )
 
 
-def compare_results(
-    baseline_cv: pd.DataFrame,
-    augmented_cv: pd.DataFrame,
-    test_metrics: pd.DataFrame,
-) -> pd.DataFrame:
-    old_test = test_metrics.loc[
-        (test_metrics["dataset"] == "baseline")
-        & (test_metrics["approach"] == "model_only")
+def compare_models(cv_metrics: pd.DataFrame, test_metrics: pd.DataFrame) -> pd.DataFrame:
+    cv_by_model = cv_metrics.set_index("model")
+    test_by_model = test_metrics.loc[
+        test_metrics["approach"] == "model_only"
     ].set_index("model")
-    new_test = test_metrics.loc[
-        (test_metrics["dataset"] == "augmented")
-        & (test_metrics["approach"] == "model_only")
-    ].set_index("model")
-    old_cv = baseline_cv.set_index("model")
-    new_cv = augmented_cv.set_index("model")
     rows = []
-    for model_name in old_cv.index:
-        old_cv_row = old_cv.loc[model_name]
-        new_cv_row = new_cv.loc[model_name]
-        old_test_row = old_test.loc[model_name]
-        new_test_row = new_test.loc[model_name]
+    for model_name in cv_by_model.index:
+        cv_row = cv_by_model.loc[model_name]
+        test_row = test_by_model.loc[model_name]
         row: dict[str, Any] = {"model": model_name}
-        for prefix, source in (("baseline_cv", old_cv_row), ("augmented_cv", new_cv_row)):
-            for metric in (
-                "cv_mean_pr_auc",
-                "cv_std_pr_auc",
-                "threshold_from_oof_f1",
-                "cv_precision",
-                "cv_recall",
-                "cv_f1",
-                "cv_pr_auc_average_precision",
-            ):
-                row[f"{prefix}_{metric}"] = source[metric]
-        for prefix, source in (
-            ("baseline_test", old_test_row),
-            ("augmented_test", new_test_row),
+        for metric in (
+            "cv_mean_pr_auc",
+            "cv_std_pr_auc",
+            "threshold_from_oof_f1",
+            "cv_precision",
+            "cv_recall",
+            "cv_f1",
+            "cv_pr_auc_average_precision",
         ):
-            for metric in (
-                "threshold",
-                "precision",
-                "recall",
-                "f1",
-                "pr_auc_average_precision",
-                "false_positive_rate",
-                "tn",
-                "fp",
-                "fn",
-                "tp",
-            ):
-                row[f"{prefix}_{metric}"] = source[metric]
+            row[metric] = cv_row[metric]
         for metric in (
             "precision",
             "recall",
             "f1",
             "pr_auc_average_precision",
             "false_positive_rate",
+            "tn",
+            "fp",
+            "fn",
+            "tp",
         ):
-            row[f"test_delta_{metric}"] = (
-                row[f"augmented_test_{metric}"] - row[f"baseline_test_{metric}"]
-            )
+            row[f"test_{metric}"] = test_row[metric]
         rows.append(row)
     return pd.DataFrame(rows)
 
 
-def class_distribution(
-    baseline: pd.DataFrame, augmented: pd.DataFrame
-) -> pd.DataFrame:
+def class_distribution(frame: pd.DataFrame) -> pd.DataFrame:
     rows = []
-    for dataset, frame in (("baseline", baseline), ("augmented", augmented)):
-        for split, subset in frame.groupby("split"):
-            altered = int(subset["y_altered"].sum())
-            duplicates = int(subset["y_duplicate"].sum())
-            rows.append(
-                {
-                    "dataset": dataset,
-                    "split": split,
-                    "submissions": len(subset),
-                    "families": subset["family_id"].nunique(),
-                    "altered": altered,
-                    "clean": len(subset) - altered - duplicates,
-                    "duplicate_negative": duplicates,
-                    "altered_prevalence": altered / len(subset),
-                    "synthetic_rows": int(subset["is_synthetic"].sum()),
-                }
-            )
+    for split, subset in frame.groupby("split"):
+        altered = int(subset["y_altered"].sum())
+        duplicates = int(subset["y_duplicate"].sum())
+        rows.append(
+            {
+                "split": split,
+                "submissions": len(subset),
+                "families": subset["family_id"].nunique(),
+                "altered": altered,
+                "clean": len(subset) - altered - duplicates,
+                "duplicate_negative": duplicates,
+                "altered_prevalence": altered / len(subset),
+                "synthetic_rows": int(subset["is_synthetic"].sum()),
+            }
+        )
     return pd.DataFrame(rows)
 
 
@@ -595,8 +550,11 @@ def validate_synthetic_rows(metadata: pd.DataFrame) -> None:
                     raise ValueError(
                         "Synthetic source is not a clean row in its family split."
                     )
-        if source_sets[SYNTHETIC_TYPES[0]] & source_sets[SYNTHETIC_TYPES[1]]:
-            raise ValueError("Party and quantity sources must be disjoint.")
+        used_sources = set()
+        for mutation_type in SYNTHETIC_TYPES:
+            if used_sources & source_sets[mutation_type]:
+                raise ValueError("Synthetic alteration sources must be disjoint.")
+            used_sources.update(source_sets[mutation_type])
 
 
 def main() -> None:
@@ -610,52 +568,24 @@ def main() -> None:
     normalizer = Normalizer(config)
     flat, line_items, development_labels = load_development_documents(args.database)
     validate_synthetic_rows(development_labels)
-    augmented_ids = set(development_labels["submission_id"])
-    original_labels = development_labels.loc[
-        development_labels["is_synthetic"] == 0
-    ].copy()
-    original_ids = set(original_labels["submission_id"])
-    original_flat = flat.loc[flat["submission_id"].isin(original_ids)].copy()
-    original_lines = line_items.loc[
-        (line_items["doc_type"] != "invoice")
-        | line_items["submission_id"].isin(original_ids)
-    ].copy()
-    _, _, baseline_feature_rows = build_validation_features(
-        original_flat, original_lines, normalizer
-    )
-    _, _, augmented_feature_rows = build_validation_features(
-        flat, line_items, normalizer
-    )
-    if baseline_feature_rows.columns.tolist() != augmented_feature_rows.columns.tolist():
-        raise ValueError("Baseline and augmented feature schemas do not match.")
+    development_ids = set(development_labels["submission_id"])
+    _, _, feature_rows = build_validation_features(flat, line_items, normalizer)
     features = [
         column
-        for column in augmented_feature_rows.columns
+        for column in feature_rows.columns
         if column != "submission_id"
     ]
     if not features:
         raise ValueError("No validation features were generated.")
-    baseline = assemble_development_frame(
-        original_labels, baseline_feature_rows, features
+    development = assemble_development_frame(
+        development_labels, feature_rows, features
     )
-    augmented = assemble_development_frame(
-        development_labels, augmented_feature_rows, features
-    )
-    if set(baseline["submission_id"]) != original_ids:
-        raise ValueError("Baseline rows differ from original train/validation rows.")
-    if set(augmented["submission_id"]) != augmented_ids:
-        raise ValueError("Augmented feature rows differ from the generated database.")
+    if set(development["submission_id"]) != development_ids:
+        raise ValueError("Feature rows differ from the generated development data.")
+    models, cv_metrics = fit_development_models(development, features)
 
-    baseline_models, baseline_cv = fit_development_models(
-        baseline, features, "baseline"
-    )
-    augmented_models, augmented_cv = fit_development_models(
-        augmented, features, "augmented"
-    )
-
-    # Test documents are first queried after both model sets and thresholds are fixed.
     test_flat, test_lines, test_labels = load_test_documents(args.database)
-    if set(test_labels["family_id"]).intersection(set(augmented["family_id"])):
+    if set(test_labels["family_id"]).intersection(set(development["family_id"])):
         raise ValueError("A test family overlaps train/validation.")
     _, _, test_features = build_validation_features(
         test_flat, test_lines, normalizer
@@ -663,65 +593,57 @@ def main() -> None:
     test_metrics, test_by_type, seen_unseen = final_test_evaluation(
         test_labels,
         test_features,
-        baseline_models,
-        augmented_models,
+        models,
         features,
-        baseline,
+        development_labels,
     )
-    comparisons = compare_results(baseline_cv, augmented_cv, test_metrics)
-    distributions = class_distribution(baseline, augmented)
+    comparisons = compare_models(cv_metrics, test_metrics)
+    distributions = class_distribution(development)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     comparisons.to_csv(
-        args.output_dir / "validation_checker_augmentation_model_comparison.csv",
+        args.output_dir / "validation_checker_model_comparison.csv",
         index=False,
     )
     test_metrics.to_csv(
-        args.output_dir / "validation_checker_augmentation_test_metrics.csv",
+        args.output_dir / "validation_checker_test_metrics.csv",
         index=False,
     )
     test_by_type.to_csv(
-        args.output_dir / "validation_checker_augmentation_test_by_type.csv",
+        args.output_dir / "validation_checker_test_by_type.csv",
         index=False,
     )
     seen_unseen.to_csv(
-        args.output_dir / "validation_checker_augmentation_seen_unseen.csv",
+        args.output_dir / "validation_checker_seen_unseen.csv",
         index=False,
     )
 
-    print("Both baselines use only original train/validation rows.")
-    print("The augmented run reads generated, fixed-seed 3% synthetic copies per split.")
+    print("Training uses the current generated dataset, including its synthetic party-name rows.")
     print(
         "Model/threshold selection uses five-fold StratifiedGroupKFold by family; "
         "test is read only after fitting."
     )
-    print("\nDevelopment class distribution:")
+    print("\nCurrent dataset class distribution:")
     print(distributions.to_string(index=False, float_format=lambda value: f"{value:.4f}"))
-    print("\nBaseline versus augmented test metrics (model only):")
+    print("\nTest metrics (model only):")
     print(
         comparisons[
             [
                 "model",
-                "baseline_test_precision",
-                "augmented_test_precision",
-                "baseline_test_recall",
-                "augmented_test_recall",
-                "baseline_test_f1",
-                "augmented_test_f1",
-                "baseline_test_pr_auc_average_precision",
-                "augmented_test_pr_auc_average_precision",
-                "baseline_test_false_positive_rate",
-                "augmented_test_false_positive_rate",
+                "test_precision",
+                "test_recall",
+                "test_f1",
+                "test_pr_auc_average_precision",
+                "test_false_positive_rate",
             ]
         ].to_string(index=False, float_format=lambda value: f"{value:.4f}")
     )
-    print("\nTest recall by alteration type, with original seen/unseen status:")
+    print("\nTest recall by alteration type:")
     print(
         test_by_type.loc[test_by_type["approach"] == "model_only"][
             [
-                "dataset",
                 "model",
                 "alteration_type",
-                "status_before_augmentation",
+                "development_type_status",
                 "test_positives",
                 "caught",
                 "missed",

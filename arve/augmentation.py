@@ -5,7 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 SYNTHETIC_SEED = 42
 SYNTHETIC_CLEAN_FRACTION = Decimal("0.03")
-SYNTHETIC_TYPES = ("party_name_changed", "quantity_changed")
+SYNTHETIC_TYPES = ("party_name_changed",)
 
 
 def synthetic_copy_count(clean_count: int) -> int:

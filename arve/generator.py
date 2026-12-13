@@ -850,14 +850,18 @@ class DatasetGenerator:
         try:
             for split_name, clean_records in sources.items():
                 copy_count = synthetic_copy_count(len(clean_records))
-                if 2 * copy_count > len(clean_records):
+                source_count = len(SYNTHETIC_TYPES) * copy_count
+                if source_count > len(clean_records):
                     raise GenerationError(
                         f"not enough clean {split_name} invoices for disjoint augmentation"
                     )
-                selected = self.rng.sample(clean_records, 2 * copy_count)
+                selected = self.rng.sample(clean_records, source_count)
                 selections = (
-                    (SYNTHETIC_TYPES[0], selected[:copy_count]),
-                    (SYNTHETIC_TYPES[1], selected[copy_count:]),
+                    (
+                        mutation_type,
+                        selected[index * copy_count:(index + 1) * copy_count],
+                    )
+                    for index, mutation_type in enumerate(SYNTHETIC_TYPES)
                 )
                 used_sources = set()
                 for mutation_type, selected_records in selections:
@@ -865,7 +869,7 @@ class DatasetGenerator:
                         source_submission_id = source["submission"]["submission_id"]
                         if source_submission_id in used_sources:
                             raise AssertionError(
-                                "party and quantity source invoices must be disjoint"
+                                "synthetic alteration source invoices must be disjoint"
                             )
                         used_sources.add(source_submission_id)
                         self._add_synthetic_submission(source, mutation_type)

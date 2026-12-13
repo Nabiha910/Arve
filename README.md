@@ -88,7 +88,7 @@ placeholders, while most sampling weights are assumptions.
 permits **200 shipments, seed 0** (small smoke run) and **5,000 shipments,
 seed 0** (full run). The shipment count is the number of base shipments; each
 run also includes altered and duplicate submissions, plus fixed-seed synthetic
-party-name and quantity variants sampled from clean train/validation rows.
+party-name variants sampled from clean train/validation rows.
 Other shipment counts and seeds are blocked unless separately authorized and
 added to the configuration allowlist.
 
@@ -135,19 +135,19 @@ directories only after validation succeeds.
 
 Every generated dataset receives the same development-only augmentation:
 round-half-up 3% of clean, non-duplicate train invoices and 3% of clean,
-non-duplicate validation invoices are copied for each alteration type.
-Party-name and quantity sources are disjoint within each split. The copies
-retain their source family and split, receive new submission IDs, and are
-labelled as synthetic. Test families are never sampled or augmented.
-Quantity variants edit invoice lines and recalculate invoice totals; supporting
-documents remain unchanged. The run report and hidden labels record synthetic
-provenance.
+non-duplicate validation invoices are copied with a `party_name_changed`
+alteration. Copies retain their source family and split, receive new submission
+IDs, and are labelled as synthetic. Test families are never sampled or
+modified. Supporting documents remain unchanged. The run report and hidden
+labels record synthetic provenance. No synthetic `quantity_changed` invoices
+are generated.
 
-The current local `data\seed_0` contains 5,485 submissions: 4,474 clean, 748
-altered (including 222 synthetic development rows), and 263 duplicates.
-Synthetic counts are 166 in train, 56 in validation, and none in test. The
-pre-augmentation dataset was preserved at
-`data\seed_0_before_synthetic_augmentation` as a local rollback copy.
+The current local `data\seed_0` contains 5,374 submissions: 4,474 clean, 637
+altered (including 111 synthetic development rows), and 263 duplicates.
+Synthetic counts are 83 in train, 28 in validation, and none in test. The
+previous dataset with both synthetic alteration types was preserved at
+`data\seed_0_before_party_only_augmentation`; the pre-augmentation dataset
+remains at `data\seed_0_before_synthetic_augmentation`.
 
 ### 4. Validate the SQLite database and CSV exports
 
@@ -219,43 +219,44 @@ python notebooks\train_validation_checker.py
 
 The preprocessing and EDA notebooks are optional and read only train and
 validation. They build features in memory, display tables/plots inline, and do
-not write intermediate CSVs or image files. Synthetic party-name and quantity
-variants already exist as submissions in the generated database; the trainer
-does not create another copy. It recomputes features from the raw documents and
-compares a baseline excluding `is_synthetic` rows with the full augmented
-development set. The generator leaves supporting documents unchanged and
-updates invoice line totals and invoice totals for quantity edits.
+not write intermediate CSVs or image files. Synthetic party-name variants
+already exist as submissions in the generated database; the trainer does not
+create another copy. It recomputes features from the raw documents and trains
+on the current train/validation data, including synthetic party-name rows.
+Quantity alterations remain in the dataset, but are not synthetically generated.
 
-The script fits both a no-synthetic baseline and an augmented model for
-Logistic Regression, Random Forest, and XGBoost. Hyperparameters are selected
+The script fits Logistic Regression, Random Forest, and XGBoost on this dataset.
+Hyperparameters are selected
 using five-fold `StratifiedGroupKFold` on train plus validation, grouped by
 `family_id`; the decision threshold is selected from pooled out-of-fold F1.
-The baseline excludes rows labelled synthetic, while the augmented run uses
-all generated train/validation rows. Only after all six models and thresholds
-are fixed does the trainer read test data for final aggregate evaluation. It
-does not save test rows, features, or predictions.
+Only after all three models and thresholds are fixed does the trainer read test
+data for final aggregate evaluation. It does not save test rows, features, or
+predictions.
 
 The classifier predicts altered invoices only. Duplicate submissions remain
 negative examples, and duplicate-detection features are excluded. In the base
 dataset, the family-based test split contains two alteration types held out
 from train and validation: quantity-changed and party-name-changed. Synthetic
-rows add these types to augmented development data without sharing families
-across CV folds or with test. The output reports their recall both individually
-and as previously unseen types relative to the base data.
+party-name rows make that alteration type present in train/validation;
+quantity-changed remains unseen there. Families do not overlap across CV folds
+or with test.
+The output reports recall by alteration type and seen/unseen status.
 
 Before model scoring, the hybrid checker flags a normalized party-name
 mismatch (`seller_match`, `buyer_match`, `consignee_match`, or name similarity
 below 1) or a quantity mismatch (`qty_diff != 0` or `max_abs_qty_rel > 1e-9`).
 Other rows proceed to the model. Rule-only and hybrid results are reported
-alongside model-only metrics. Synthetic positives make the party/quantity
-rules observable during development, but their performance on synthetic data
-does not establish performance on real alterations.
+alongside model-only metrics. Synthetic positives make the party-name rule
+observable during development. Quantity-rule recall is measured
+on held-out base alterations, not synthetic quantity examples. Synthetic
+results do not establish performance on real alterations.
 
-The script writes only aggregate result CSVs under `notebooks\output\`:
-baseline-versus-augmented model comparison, test metrics including the mismatch
-rules, per-alteration test recall, and seen/unseen test recall. It does not
-export development feature rows, mutation logs, CV fold rows, or test rows,
-features, and predictions.
+The script writes only four aggregate result CSVs under `notebooks\output\`:
+`validation_checker_model_comparison.csv`,
+`validation_checker_test_metrics.csv`,
+`validation_checker_test_by_type.csv`, and
+`validation_checker_seen_unseen.csv`. It does not export development feature
+rows, mutation logs, CV fold rows, or test rows, features, and predictions.
 
 ## Check Python syntax
 

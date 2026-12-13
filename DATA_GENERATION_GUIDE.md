@@ -11,9 +11,9 @@ model performance**. The project generates structured records; it does not
 perform OCR or connect to live banks, customs systems or a registry.
 
 This guide describes the 5,000-shipment, seed-0 dataset in
-[`data/seed_0/`](data/seed_0/). The persisted run has 5,485 invoice
-submissions: 4,474 clean, 748 altered and 263 duplicate submissions. This
-includes 222 synthetic altered submissions added to development splits after
+[`data/seed_0/`](data/seed_0/). The persisted run has 5,374 invoice
+submissions: 4,474 clean, 637 altered and 263 duplicate submissions. This
+includes 111 synthetic altered submissions added to development splits after
 the 5,263 base submissions were generated and family-split. Unless a section
 explicitly says otherwise, configured and achieved distribution details below
 describe those base submissions; the synthetic additions are documented
@@ -85,7 +85,7 @@ lines from invoice lines.
 | Banks | Submissions | `bank_id` → `submitted_bank_id` | 1:many | 14/14 (100%) |
 | Banks | Financial instruments | `bank_id` → `bank_id` | 1:many | 14/14 (100%) |
 | Shipments | Submissions | `shipment_id` → `shipment_id` | 1:many | 5,000/5,000 (100%) |
-| Submissions | Invoices | `submission_id` → `submission_id` | 1:1 | 5,485/5,485 (100%) |
+| Submissions | Invoices | `submission_id` → `submission_id` | 1:1 | 5,374/5,374 (100%) |
 | Shipments | Invoices | `shipment_id` → `shipment_id` | 1:many | 5,000/5,000 (100%) |
 | Shipments | Orders | `shipment_id` → `shipment_id` | 1:1 | 5,000/5,000 (100%) |
 | Shipments | Packing lists | `shipment_id` → `shipment_id` | 1:1 | 5,000/5,000 (100%) |
@@ -93,10 +93,10 @@ lines from invoice lines.
 | Shipments | Declarations | `shipment_id` → `shipment_id` | 1:1 | 5,000/5,000 (100%) |
 | Shipments | Financial instruments | `shipment_id` → `shipment_id` | 1:1, optional | 2,448/5,000 (48.96%) |
 | Shipments | Supporting line items | `shipment_id` → `shipment_id` | 1:many | 5,000/5,000 (100%) |
-| Submissions | Invoice line items | `submission_id` → `submission_id` | 1:many | 5,485/5,485 (100%) |
-| Invoices | Labels | `invoice_id` → `invoice_id` | 1:1 | 5,485/5,485 (100%) |
-| Invoices | Mutation log | `invoice_id` → `invoice_id` | 1:many, optional | 853/5,485 (15.55%) |
-| Original invoices | Duplicate labels | `invoice_id` → `original_invoice_id` | 1:many, optional | 255/5,485 (4.65%) |
+| Submissions | Invoice line items | `submission_id` → `submission_id` | 1:many | 5,374/5,374 (100%) |
+| Invoices | Labels | `invoice_id` → `invoice_id` | 1:1 | 5,374/5,374 (100%) |
+| Invoices | Mutation log | `invoice_id` → `invoice_id` | 1:many, optional | 742/5,374 (13.81%) |
+| Original invoices | Duplicate labels | `invoice_id` → `original_invoice_id` | 1:many, optional | 255/5,374 (4.75%) |
 | Shipments/families | Split | `family_id` → `family_id` | 1:1 | 5,000/5,000 (100%) |
 
 ### Database row counts
@@ -106,17 +106,17 @@ lines from invoice lines.
 | `banks` | 14 | Visible bank reference fields |
 | `declarations` | 5,000 | Visible document |
 | `financial_instruments` | 2,448 | Visible document; absent when not generated |
-| `invoices` | 5,485 | Visible document |
-| `labels` | 5,485 | Hidden evaluation labels |
-| `line_items` | 38,717 | Visible document lines |
-| `mutation_log` | 1,999 | Hidden audit log |
+| `invoices` | 5,374 | Visible document |
+| `labels` | 5,374 | Hidden evaluation labels |
+| `line_items` | 38,515 | Visible document lines |
+| `mutation_log` | 1,539 | Hidden audit log |
 | `orders` | 5,000 | Visible document |
 | `packing_lists` | 5,000 | Visible document |
 | `parties` | 900 | Visible party details; party IDs are not exported |
 | `run_metadata` | 6 | Internal run metadata, not a feature export |
 | `shipments` | 5,000 | Hidden truth and linkage |
 | `split` | 5,000 | Hidden family split |
-| `submissions` | 5,485 | Visible submission details |
+| `submissions` | 5,374 | Visible submission details |
 | `transport_docs` | 5,000 | Visible document |
 
 ### Visible feature exports
@@ -140,7 +140,7 @@ in an export (such as `submission_id`) are not the hidden linkage IDs.
 | `financial_instruments.csv` | `bank_name`, `number`, `issue_date`, `value`, `quantity`, `price`, `validity`, `payment_mode` |
 | `invoice_flat.csv` | `submission_id`, `submitted_bank_id`, `submission_date`, `invoice_no`, `invoice_date`, `seller`, `buyer`, `final_recipient_name`, `final_recipient_address`, `final_recipient_contact`, `order_no`, `po_date`, `incoterm`, `country_of_origin`, `port_of_loading`, `port_of_destination`, `total_value`, `payment_term`, `weight`, `reason_for_export`, `currency`, `number_of_goods`, `n_lines`, `total_qty`, `order_order_no`, `order_order_date`, `order_seller`, `order_buyer`, `order_payment_due_date`, `order_lead_time_days`, `order_shipment_deadline`, `order_minimum_order_quantity`, `order_incoterm`, `order_payment_term`, `order_currency`, `order_lc_no`, `packing_pl_no`, `packing_invoice_no`, `packing_pl_date`, `packing_packages_count`, `packing_net_weight`, `packing_total_weight`, `packing_package_type`, `packing_dimensions`, `packing_packaging_instructions`, `packing_markings`, `packing_seller_reference`, `packing_buyer_reference`, `packing_transporter_reference`, `transport_doc_kind`, `transport_bl_no`, `transport_bl_date`, `transport_transport_mode`, `transport_shipper`, `transport_consignee`, `transport_destination_country`, `transport_port_of_loading`, `transport_port_of_discharge`, `transport_vessel_or_flight`, `transport_packages_count`, `transport_gross_weight`, `transport_container_no`, `declaration_gd_no`, `declaration_gd_date`, `declaration_declaration_type`, `declaration_transport_mode`, `declaration_bl_no`, `declaration_bl_date`, `declaration_port_of_shipment`, `declaration_destination_country`, `declaration_packages_count`, `declaration_package_type`, `declaration_consignor`, `declaration_consignee`, `declaration_invoice_no`, `declaration_gross_weight`, `declaration_freight_value`, `declaration_insurance_value`, `declaration_other_charges`, `declaration_total_qty`, `declaration_total_value`, `declaration_fi_number`, `instrument_bank_name`, `instrument_number`, `instrument_issue_date`, `instrument_value`, `instrument_quantity`, `instrument_price`, `instrument_validity`, `instrument_payment_mode` |
 
-`invoice_flat.csv` has 5,485 rows and 90 columns: one row per invoice submission,
+`invoice_flat.csv` has 5,374 rows and 90 columns: one row per invoice submission,
 with invoice fields, line counts and prefixed joins to the order, packing,
 transport, declaration and optional instrument. It is a convenience view over
 the visible documents, not an additional source of independent records.
@@ -158,8 +158,8 @@ The `csv/hidden/` directory contains:
 
 | Hidden CSV | Rows and columns |
 |---|---|
-| `labels.csv` | 5,485 rows: `invoice_id`, `is_altered`, `alteration_type`, `is_duplicate`, `duplicate_type`, `original_invoice_id`, `family_id`, `split`, `is_synthetic`, `source_submission_id` |
-| `mutation_log.csv` | 1,999 rows: `mutation_id`, `invoice_id`, `mutation_type`, `field`, `old`, `new`, `change_percent`, `forced_min_step` |
+| `labels.csv` | 5,374 rows: `invoice_id`, `is_altered`, `alteration_type`, `is_duplicate`, `duplicate_type`, `original_invoice_id`, `family_id`, `split`, `is_synthetic`, `source_submission_id` |
+| `mutation_log.csv` | 1,539 rows: `mutation_id`, `invoice_id`, `mutation_type`, `field`, `old`, `new`, `change_percent`, `forced_min_step` |
 | `split.csv` | 5,000 rows: `family_id`, `split` |
 
 `mutation_log.csv` is an audit trail, never a feature. For numeric mutations,
@@ -495,8 +495,8 @@ Allocation uses exact quotas, not independent per-record coin flips. With
 | Altered | 526 | 9.99% |
 | Duplicate | 263 | 5.00% |
 
-Synthetic augmentation adds 222 altered non-duplicate invoices, so the final
-dataset has 748 altered submissions. The original clean and duplicate rows are
+Synthetic augmentation adds 111 altered non-duplicate invoices, so the final
+dataset has 637 altered submissions. The original clean and duplicate rows are
 retained.
 
 Alterations are mutually exclusive with duplicates, and each alteration type
@@ -568,41 +568,40 @@ same bank with configured probability 50%.
 Splits are by shipment family, so every submission and duplicate in one family
 has the same split. Configured proportions are train 60%, validation 20%, test
 20%. In the base data, families with `quantity_changed` or
-`party_name_changed` are assigned to test; synthetic copies of these alteration
-types are subsequently added only to train and validation. Synthetic copies
-retain their source family and split.
+`party_name_changed` are assigned to test; synthetic `party_name_changed`
+copies are subsequently added only to train and validation. Synthetic copies
+retain their source family and split. Quantity changes remain test-only.
 
 | Split | Configured family share | Achieved families | Achieved submissions |
 |---|---:|---:|---:|
-| Train | 60% | 3,000 | 3,338 |
-| Validation | 20% | 1,000 | 1,103 |
+| Train | 60% | 3,000 | 3,255 |
+| Validation | 20% | 1,000 | 1,075 |
 | Test | 20% | 1,000 | 1,044 |
 
 ### Persisted development augmentation
 
 Augmentation runs by default after family splits are assigned. With fixed seed
 42, for each of train and validation the generator selects
-`ROUND_HALF_UP(clean_non_duplicate_count * 0.03)` source invoices for each
-alteration type. Party-name and quantity sources are disjoint within each
-split. Sources must be clean, non-duplicate, non-synthetic invoices. Each
-copy keeps the source family and split, receives a new submission ID, and is
-labelled `is_altered=Y`, `is_duplicate=N`, and `is_synthetic=1`. The source
-submission is recorded in `source_submission_id`.
+`ROUND_HALF_UP(clean_non_duplicate_count * 0.03)` clean, non-duplicate,
+non-synthetic source invoices for `party_name_changed` only. No synthetic
+`quantity_changed` invoices are created. Each copy keeps the source family and
+split, receives a new submission ID, and is labelled `is_altered=Y`,
+`is_duplicate=N`, and `is_synthetic=1`. The source submission is recorded in
+`source_submission_id`.
 
-| Split | `party_name_changed` | `quantity_changed` | Total synthetic rows |
-|---|---:|---:|---:|
-| Train | 83 | 83 | 166 |
-| Validation | 28 | 28 | 56 |
-| Test | 0 | 0 | 0 |
-| **Total** | **111** | **111** | **222** |
+| Split | Synthetic `party_name_changed` rows |
+|---|---:|
+| Train | 83 |
+| Validation | 28 |
+| Test | 0 |
+| **Total** | **111** |
 
-Only the invoice is mutated; supporting documents stay unchanged. Quantity
-mutations use the normal invoice mutation behavior, including recomputing line
-and invoice totals. Features are recalculated from the persisted documents,
-not edited directly. The validator checks quotas, clean source eligibility,
-source disjointness, family/split retention, and absence of synthetic test
-rows. The base alteration counts and generated distribution tables above
-exclude these synthetic copies unless explicitly noted.
+Only the invoice party name is mutated; supporting documents stay unchanged.
+Features are recalculated from the persisted documents, not edited directly.
+The validator checks quotas, clean source eligibility, unique source use,
+family/split retention, and absence of synthetic test rows. The base alteration
+counts and generated distribution tables above exclude these synthetic copies
+unless explicitly noted.
 
 ## Known deviations and limitations
 
@@ -610,8 +609,7 @@ exclude these synthetic copies unless explicitly noted.
   sampling; it is not stated in the addendum. The configured/achieved payment
   table above records its effect.
 - Eight base quantity mutations required a forced minimum step; no base amount
-  mutation did. Synthetic quantity mutations added 11 more affected invoices.
-  These cases are explicitly logged.
+  mutation did. These cases are explicitly logged.
 - Quantity, price, FX and packaging values are placeholders, not verified
   market data. Categorical weights, due-date fractions, charge fractions and
   many other distribution choices are assumptions. Verified source context
