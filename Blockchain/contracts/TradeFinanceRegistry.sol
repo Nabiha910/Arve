@@ -1,4 +1,3 @@
-
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
@@ -6,11 +5,12 @@ contract TradeFinanceRegistry {
 
     address public owner;
 
-    // Only three invoice statuses
+    // Invoice statuses
     enum Status {
         VERIFIED,
         FINANCED,
-        REPAID
+        REPAID,
+        CANCELLED
     }
 
     // Invoice information
@@ -35,6 +35,8 @@ contract TradeFinanceRegistry {
 
     // Blockchain events
     event BankAuthorized(address bank);
+    event BankRevoked(address bank);
+    event InvoiceCancelled(string invoiceId, address bank, string reason);
 
     event InvoiceRegistered(
         string invoiceId,
@@ -48,7 +50,9 @@ contract TradeFinanceRegistry {
     );
 
     event InvoiceRepaid(
-        string invoiceId);
+        string invoiceId,
+        address bank
+    );
 
 
     // Runs when contract is deployed
@@ -84,6 +88,19 @@ contract TradeFinanceRegistry {
     }
 
 
+    // Remove a bank's permission to register, finance or cancel
+    function revokeBank(address bank)
+        public
+        onlyOwner
+    {
+        require(authorizedBanks[bank], "Bank not authorized");
+
+        authorizedBanks[bank] = false;
+
+        emit BankRevoked(bank);
+    }
+
+
     // 2. Register a verified invoice
     function registerInvoice(
         string memory invoiceId,
@@ -94,7 +111,11 @@ contract TradeFinanceRegistry {
     {
         require(bytes(invoiceId).length > 0, "Empty invoice ID");
 
-        require(!invoiceExists[invoiceId], "Invoice already exists");
+        require(
+            !invoiceExists[invoiceId] ||
+                invoices[invoiceId].status == Status.CANCELLED,
+            "Invoice already exists"
+        );
 
         require(invoiceHash != bytes32(0), "Invalid hash");
 
@@ -156,7 +177,28 @@ contract TradeFinanceRegistry {
 
         invoices[invoiceId].status = Status.REPAID;
 
-        emit InvoiceRepaid(invoiceId);
+        emit InvoiceRepaid(invoiceId, msg.sender);
+    }
+
+
+    // Cancel a wrong entry. History stays on chain; the hash can be reused.
+    function cancelInvoice(string memory invoiceId, string memory reason)
+        public
+        onlyBank
+    {
+        require(invoiceExists[invoiceId], "Invoice does not exist");
+
+        Invoice storage inv = invoices[invoiceId];
+
+        require(inv.status == Status.VERIFIED, "Only unfinanced invoices");
+
+        require(inv.registeredBy == msg.sender, "Only registering bank allowed");
+
+        inv.status = Status.CANCELLED;
+
+        usedHashes[inv.invoiceHash] = false;
+
+        emit InvoiceCancelled(invoiceId, msg.sender, reason);
     }
 
 
