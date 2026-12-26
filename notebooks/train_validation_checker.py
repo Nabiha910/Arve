@@ -10,6 +10,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import shap
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
@@ -48,6 +49,7 @@ CONFIG_PATH = ROOT / "config.yaml"
 OUTPUT_DIR = ROOT / "notebooks" / "output"
 RANDOM_STATE = 42
 CV_FOLDS = 5
+BEST_MODEL_NAME = "Random Forest"
 
 
 def build_estimator(
@@ -138,18 +140,6 @@ def measure(
     }
 
 
-def mismatch_rule_flags(frame: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
-    party_mismatch = (
-        (frame["seller_match"] == 0)
-        | (frame["buyer_match"] == 0)
-        | (frame["consignee_match"] == 0)
-        | (frame["seller_sim_min"] < 1.0)
-        | (frame["buyer_sim_min"] < 1.0)
-    )
-    quantity_mismatch = (frame["qty_diff"] != 0) | (frame["max_abs_qty_rel"] > 1e-9)
-    return party_mismatch, quantity_mismatch
-
-
 def search_spaces() -> dict[str, list[dict[str, Any]]]:
     return {
         "Logistic Regression": [{"C": c} for c in (0.1, 1.0, 10.0)],
@@ -175,7 +165,7 @@ def search_spaces() -> dict[str, list[dict[str, Any]]]:
 
 def fit_development_models(
     frame: pd.DataFrame, features: list[str]
-) -> tuple[dict[str, dict[str, Any]], pd.DataFrame]:
+) -> dict[str, dict[str, Any]]:
     if set(frame["split"]) != {"train", "val"}:
         raise ValueError("Training data must contain only train and val.")
     if frame["submission_id"].duplicated().any():
@@ -201,7 +191,6 @@ def fit_development_models(
             raise ValueError(f"Fold {fold_number} holdout side lacks a target class.")
 
     fitted: dict[str, dict[str, Any]] = {}
-    metric_rows = []
     for model_name, candidates in search_spaces().items():
         best_mean_ap = -1.0
         best_parameters = None
@@ -236,7 +225,6 @@ def fit_development_models(
         if best_parameters is None or best_oof is None or best_fold_scores is None:
             raise RuntimeError(f"No candidate was fitted for {model_name}.")
         threshold = best_f1_threshold(target, best_oof)
-        cv_metrics = measure(target, best_oof, threshold)
         total_positive_weight = float((target == 0).sum() / (target == 1).sum())
         final_model = build_estimator(
             model_name, best_parameters, total_positive_weight
@@ -246,29 +234,8 @@ def fit_development_models(
             "estimator": final_model,
             "threshold": threshold,
             "parameters": best_parameters,
-            "cv_mean_pr_auc": best_mean_ap,
-            "cv_std_pr_auc": float(np.std(best_fold_scores, ddof=1)),
-            "cv_oof_pr_auc": cv_metrics["pr_auc_average_precision"],
-            "cv_f1": cv_metrics["f1"],
-            "cv_precision": cv_metrics["precision"],
-            "cv_recall": cv_metrics["recall"],
         }
-        metric_rows.append(
-            {
-                "model": model_name,
-                "selected_parameters": json.dumps(best_parameters, sort_keys=True),
-                "threshold_from_oof_f1": threshold,
-                "feature_count": len(features),
-                "cv_folds": len(folds),
-                "cv_rows": len(frame),
-                "cv_families": groups.nunique(),
-                "cv_positive_prevalence": float(target.mean()),
-                "cv_mean_pr_auc": best_mean_ap,
-                "cv_std_pr_auc": float(np.std(best_fold_scores, ddof=1)),
-                **{f"cv_{key}": value for key, value in cv_metrics.items()},
-            }
-        )
-    return fitted, pd.DataFrame(metric_rows)
+    return fitted
 
 
 def final_test_evaluation(
@@ -276,8 +243,7 @@ def final_test_evaluation(
     test_features: pd.DataFrame,
     models: dict[str, dict[str, Any]],
     features: list[str],
-    development_labels: pd.DataFrame,
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+) -> pd.DataFrame:
     if set(test["split"]) != {"test"}:
         raise ValueError("Final evaluation must contain only the held-out test split.")
     test_frame = test.merge(
@@ -292,181 +258,137 @@ def final_test_evaluation(
         raise ValueError("Test submission IDs are not unique.")
 
     target = (test_frame["is_altered"] == "Y").astype(int)
-    party_flags, quantity_flags = mismatch_rule_flags(test_frame)
-    rule_flags = party_flags | quantity_flags
-    rule_metrics = measure(target, rule_flags.astype(float).to_numpy(), 0.5)
-    metric_rows = [
-        {
-            "model": "Mismatch rules",
-            "approach": "rules_only",
-            "threshold": np.nan,
-            **rule_metrics,
-        }
-    ]
-    type_rows = []
+    rows = []
     for model_name, bundle in models.items():
         probabilities = bundle["estimator"].predict_proba(
             test_frame[features]
         )[:, 1]
         threshold = float(bundle["threshold"])
-        model_predictions = probabilities >= threshold
-        for approach, predictions in (
-            ("model_only", model_predictions),
-            ("model_plus_rules", model_predictions | rule_flags.to_numpy()),
-        ):
-            if approach == "model_plus_rules":
-                scores = np.where(rule_flags.to_numpy(), 1.0, probabilities)
-            else:
-                scores = probabilities
-            metrics = measure(target, scores, threshold)
-            metric_rows.append(
-                {
-                    "model": model_name,
-                    "approach": approach,
-                    "threshold": threshold,
-                    **metrics,
-                }
-            )
-            evaluated = test_frame[["alteration_type"]].copy()
-            evaluated["target"] = target.to_numpy()
-            evaluated["prediction"] = predictions.astype(int)
-            positives = evaluated.loc[evaluated["target"] == 1]
-            for alteration_type, group in positives.groupby(
-                "alteration_type", dropna=False
-            ):
-                positive_count = len(group)
-                caught = int(group["prediction"].sum())
-                type_rows.append(
-                    {
-                        "model": model_name,
-                        "approach": approach,
-                        "alteration_type": alteration_type,
-                        "test_positives": positive_count,
-                        "caught": caught,
-                        "missed": positive_count - caught,
-                        "recall": caught / positive_count if positive_count else np.nan,
-                    }
-                )
-
-    positives = test_frame.loc[target == 1, ["alteration_type"]].copy()
-    positives["prediction"] = rule_flags.loc[target == 1].astype(int).to_numpy()
-    for alteration_type, group in positives.groupby("alteration_type", dropna=False):
-        positive_count = len(group)
-        caught = int(group["prediction"].sum())
-        type_rows.append(
-            {
-                "model": "Mismatch rules",
-                "approach": "rules_only",
-                "alteration_type": alteration_type,
-                "test_positives": positive_count,
-                "caught": caught,
-                "missed": positive_count - caught,
-                "recall": caught / positive_count if positive_count else np.nan,
-            }
-        )
-
-    seen_types = set(
-        development_labels.loc[
-            (development_labels["is_altered"] == "Y")
-            & development_labels["alteration_type"].notna(),
-            "alteration_type",
-        ]
-    )
-    status_rows = []
-    for row in type_rows:
-        status_rows.append(
-            {
-                **row,
-                "development_type_status": (
-                    "seen" if row["alteration_type"] in seen_types else "unseen"
-                ),
-            }
-        )
-    by_type = pd.DataFrame(status_rows)
-    seen_unseen_rows = []
-    for keys, group in by_type.groupby(
-        ["model", "approach", "development_type_status"]
-    ):
-        model, approach, status = keys
-        total = int(group["test_positives"].sum())
-        caught = int(group["caught"].sum())
-        metric = next(
-            row
-            for row in metric_rows
-            if row["model"] == model
-            and row["approach"] == approach
-        )
-        seen_unseen_rows.append(
-            {
-                "model": model,
-                "approach": approach,
-                "development_type_status": status,
-                "test_positives": total,
-                "caught": caught,
-                "missed": total - caught,
-                "recall": caught / total if total else np.nan,
-                "test_fp": metric["fp"],
-                "test_false_positive_rate": metric["false_positive_rate"],
-            }
-        )
-    return (
-        pd.DataFrame(metric_rows),
-        by_type,
-        pd.DataFrame(seen_unseen_rows),
-    )
-
-
-def compare_models(cv_metrics: pd.DataFrame, test_metrics: pd.DataFrame) -> pd.DataFrame:
-    cv_by_model = cv_metrics.set_index("model")
-    test_by_model = test_metrics.loc[
-        test_metrics["approach"] == "model_only"
-    ].set_index("model")
-    rows = []
-    for model_name in cv_by_model.index:
-        cv_row = cv_by_model.loc[model_name]
-        test_row = test_by_model.loc[model_name]
-        row: dict[str, Any] = {"model": model_name}
-        for metric in (
-            "cv_mean_pr_auc",
-            "cv_std_pr_auc",
-            "threshold_from_oof_f1",
-            "cv_precision",
-            "cv_recall",
-            "cv_f1",
-            "cv_pr_auc_average_precision",
-        ):
-            row[metric] = cv_row[metric]
-        for metric in (
-            "precision",
-            "recall",
-            "f1",
-            "pr_auc_average_precision",
-            "false_positive_rate",
-            "tn",
-            "fp",
-            "fn",
-            "tp",
-        ):
-            row[f"test_{metric}"] = test_row[metric]
-        rows.append(row)
-    return pd.DataFrame(rows)
-
-
-def class_distribution(frame: pd.DataFrame) -> pd.DataFrame:
-    rows = []
-    for split, subset in frame.groupby("split"):
-        altered = int(subset["y_altered"].sum())
-        duplicates = int(subset["y_duplicate"].sum())
+        metrics = measure(target, probabilities, threshold)
         rows.append(
             {
-                "split": split,
-                "submissions": len(subset),
-                "families": subset["family_id"].nunique(),
-                "altered": altered,
-                "clean": len(subset) - altered - duplicates,
-                "duplicate_negative": duplicates,
-                "altered_prevalence": altered / len(subset),
-                "synthetic_rows": int(subset["is_synthetic"].sum()),
+                "Model": model_name,
+                "Threshold": threshold,
+                "Recall": metrics["recall"],
+                "Precision": metrics["precision"],
+                "Detected": metrics["tp"],
+                "Missed": metrics["fn"],
+                "False Positives": metrics["fp"],
+            }
+        )
+    return pd.DataFrame(
+        rows,
+        columns=[
+            "Model",
+            "Threshold",
+            "Recall",
+            "Precision",
+            "Detected",
+            "Missed",
+            "False Positives",
+        ],
+    )
+
+
+def build_validation_results(
+    test: pd.DataFrame,
+    test_features: pd.DataFrame,
+    models: dict[str, dict[str, Any]],
+    features: list[str],
+) -> pd.DataFrame:
+    if set(test["split"]) != {"test"}:
+        raise ValueError("Validation results must use only the held-out test split.")
+    test_frame = test.merge(
+        test_features[["submission_id", *features]],
+        on="submission_id",
+        how="inner",
+        validate="one_to_one",
+    )
+    if len(test_frame) != len(test):
+        raise ValueError("Some test submissions are missing recomputed features.")
+    if test_frame["submission_id"].duplicated().any():
+        raise ValueError("Test submission IDs are not unique.")
+
+    bundle = models.get(BEST_MODEL_NAME)
+    if bundle is None:
+        raise ValueError(f"Best model {BEST_MODEL_NAME!r} was not fitted.")
+    estimator = bundle["estimator"]
+    classifier = estimator.named_steps["model"]
+    model_features = estimator.named_steps["imputer"].transform(
+        test_frame[features]
+    )
+    explainer = shap.TreeExplainer(classifier)
+    raw_shap_values = explainer.shap_values(model_features)
+    positive_index = int(np.flatnonzero(classifier.classes_ == 1)[0])
+    if isinstance(raw_shap_values, list):
+        shap_values = np.asarray(raw_shap_values[positive_index])
+    else:
+        shap_values = np.asarray(raw_shap_values)
+        if shap_values.ndim == 3:
+            shap_values = shap_values[:, :, positive_index]
+    if shap_values.shape != model_features.shape:
+        raise ValueError(
+            "SHAP values do not match the test rows and model features."
+        )
+
+    expected_values = np.asarray(explainer.expected_value).reshape(-1)
+    if expected_values.size == 1:
+        shap_base_value = float(expected_values[0])
+    elif expected_values.size == len(classifier.classes_):
+        shap_base_value = float(expected_values[positive_index])
+    else:
+        raise ValueError("SHAP returned an unexpected number of base values.")
+
+    probabilities = estimator.predict_proba(test_frame[features])[:, positive_index]
+    threshold = float(bundle["threshold"])
+    predictions = probabilities >= threshold
+    actual = (test_frame["is_altered"] == "Y").to_numpy()
+    rows = []
+    top_count = min(5, len(features))
+    for row_index, shap_row in enumerate(shap_values):
+        top_indices = np.argsort(np.abs(shap_row))[-top_count:][::-1]
+        explanations = []
+        for feature_index in top_indices:
+            feature_name = features[int(feature_index)]
+            feature_value = test_frame.iloc[row_index][feature_name]
+            if pd.isna(feature_value):
+                feature_value = None
+            elif isinstance(feature_value, np.generic):
+                feature_value = feature_value.item()
+            shap_value = float(shap_row[feature_index])
+            explanations.append(
+                {
+                    "feature": feature_name,
+                    "value": feature_value,
+                    "shap_value": shap_value,
+                    "effect": (
+                        "toward_altered"
+                        if shap_value > 0
+                        else "toward_not_altered"
+                        if shap_value < 0
+                        else "neutral"
+                    ),
+                }
+            )
+        is_altered = bool(actual[row_index])
+        is_predicted_altered = bool(predictions[row_index])
+        rows.append(
+            {
+                "submission_id": test_frame.iloc[row_index]["submission_id"],
+                "model": BEST_MODEL_NAME,
+                "actual_label": (
+                    "altered" if is_altered else "not_altered"
+                ),
+                "predicted_label": (
+                    "altered" if is_predicted_altered else "not_altered"
+                ),
+                "predicted_probability": float(probabilities[row_index]),
+                "threshold": threshold,
+                "is_correct": is_altered == is_predicted_altered,
+                "shap_base_value": shap_base_value,
+                "top_5_shap_explanations": json.dumps(
+                    explanations, ensure_ascii=True
+                ),
             }
         )
     return pd.DataFrame(rows)
@@ -582,7 +504,7 @@ def main() -> None:
     )
     if set(development["submission_id"]) != development_ids:
         raise ValueError("Feature rows differ from the generated development data.")
-    models, cv_metrics = fit_development_models(development, features)
+    models = fit_development_models(development, features)
 
     test_flat, test_lines, test_labels = load_test_documents(args.database)
     if set(test_labels["family_id"]).intersection(set(development["family_id"])):
@@ -590,71 +512,28 @@ def main() -> None:
     _, _, test_features = build_validation_features(
         test_flat, test_lines, normalizer
     )
-    test_metrics, test_by_type, seen_unseen = final_test_evaluation(
+    test_metrics = final_test_evaluation(
         test_labels,
         test_features,
         models,
         features,
-        development_labels,
     )
-    comparisons = compare_models(cv_metrics, test_metrics)
-    distributions = class_distribution(development)
+    validation_results = build_validation_results(
+        test_labels,
+        test_features,
+        models,
+        features,
+    )
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    comparisons.to_csv(
-        args.output_dir / "validation_checker_model_comparison.csv",
-        index=False,
-    )
     test_metrics.to_csv(
         args.output_dir / "validation_checker_test_metrics.csv",
         index=False,
     )
-    test_by_type.to_csv(
-        args.output_dir / "validation_checker_test_by_type.csv",
+    validation_results.to_csv(
+        args.output_dir / "validation_results.csv",
         index=False,
     )
-    seen_unseen.to_csv(
-        args.output_dir / "validation_checker_seen_unseen.csv",
-        index=False,
-    )
-
-    print("Training uses the current generated dataset, including its synthetic party-name rows.")
-    print(
-        "Model/threshold selection uses five-fold StratifiedGroupKFold by family; "
-        "test is read only after fitting."
-    )
-    print("\nCurrent dataset class distribution:")
-    print(distributions.to_string(index=False, float_format=lambda value: f"{value:.4f}"))
-    print("\nTest metrics (model only):")
-    print(
-        comparisons[
-            [
-                "model",
-                "test_precision",
-                "test_recall",
-                "test_f1",
-                "test_pr_auc_average_precision",
-                "test_false_positive_rate",
-            ]
-        ].to_string(index=False, float_format=lambda value: f"{value:.4f}")
-    )
-    print("\nTest recall by alteration type:")
-    print(
-        test_by_type.loc[test_by_type["approach"] == "model_only"][
-            [
-                "model",
-                "alteration_type",
-                "development_type_status",
-                "test_positives",
-                "caught",
-                "missed",
-                "recall",
-            ]
-        ].to_string(index=False, float_format=lambda value: f"{value:.4f}")
-    )
-    print(
-        "\nNo per-row test features or predictions were written. Aggregate outputs: "
-        f"{args.output_dir}"
-    )
+    print(test_metrics.to_string(index=False, float_format=lambda value: f"{value:.2f}"))
 
 
 if __name__ == "__main__":

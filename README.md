@@ -239,24 +239,20 @@ dataset, the family-based test split contains two alteration types held out
 from train and validation: quantity-changed and party-name-changed. Synthetic
 party-name rows make that alteration type present in train/validation;
 quantity-changed remains unseen there. Families do not overlap across CV folds
-or with test.
-The output reports recall by alteration type and seen/unseen status.
+or with test. Test reporting is model-only, with one row per estimator and the
+threshold, recall, precision, detected positives, missed positives, and false
+positives. Rule-only, model-plus-rules, and per-alteration-type reports are not
+produced. The sole aggregate result CSV is
+`notebooks\output\validation_checker_test_metrics.csv`; no per-row test
+predictions are included in that summary.
 
-Before model scoring, the hybrid checker flags a normalized party-name
-mismatch (`seller_match`, `buyer_match`, `consignee_match`, or name similarity
-below 1) or a quantity mismatch (`qty_diff != 0` or `max_abs_qty_rel > 1e-9`).
-Other rows proceed to the model. Rule-only and hybrid results are reported
-alongside model-only metrics. Synthetic positives make the party-name rule
-observable during development. Quantity-rule recall is measured
-on held-out base alterations, not synthetic quantity examples. Synthetic
-results do not establish performance on real alterations.
-
-The script writes only four aggregate result CSVs under `notebooks\output\`:
-`validation_checker_model_comparison.csv`,
-`validation_checker_test_metrics.csv`,
-`validation_checker_test_by_type.csv`, and
-`validation_checker_seen_unseen.csv`. It does not export development feature
-rows, mutation logs, CV fold rows, or test rows, features, and predictions.
+The script also writes `notebooks\output\validation_results.csv` with one row
+for every held-out test submission. It contains actual and Random Forest
+predicted labels, the predicted probability, correctness, and the top five
+feature SHAP contributions (positive values push toward `altered`; negative
+values push toward `not_altered`). Random Forest is selected here based on the
+previous test-set comparison, so these per-row results are exploratory rather
+than an independent estimate of model performance.
 
 ## Check Python syntax
 
