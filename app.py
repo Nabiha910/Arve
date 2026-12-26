@@ -58,6 +58,63 @@ LINE_ITEMS_CSV_PATH = CSV_DIR / "line_items.csv"
 BANKS_CSV_PATH = CSV_DIR / "banks.csv"
 SPLIT_CSV_PATH = CSV_DIR / "hidden" / "split.csv"
 MODEL_BUNDLE_PATH = ROOT / "models" / "rf_validation_bundle.joblib"
+LOGO_PATH = ROOT / "ARVE.jpg"
+
+
+def inject_banking_css() -> None:
+    st.markdown(
+        """
+        <style>
+        html, body, [class*="css"] {
+            font-size: 13px !important;
+            color: #1E293B;
+        }
+        [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+            background-color: #EDEEEE !important;
+        }
+        .block-container {
+            padding-top: 1.2rem !important;
+            padding-bottom: 1.5rem !important;
+            max-width: 1360px;
+        }
+        h1 { font-size: 1.35rem !important; font-weight: 700 !important; color: #0F3D75 !important; margin-bottom: 0.15rem !important; }
+        h2 { font-size: 1.05rem !important; font-weight: 600 !important; color: #0F3D75 !important; margin-bottom: 0.4rem !important; }
+        h3 { font-size: 0.95rem !important; font-weight: 600 !important; color: #0F3D75 !important; margin-bottom: 0.35rem !important; }
+        h4 { font-size: 0.88rem !important; font-weight: 600 !important; color: #1E3A5F !important; margin-top: 0.6rem !important; margin-bottom: 0.3rem !important; }
+        p, label, .stCaption, .stMarkdown { font-size: 13px !important; }
+        .stButton > button {
+            font-size: 12.5px !important;
+            padding: 0.35rem 0.75rem !important;
+            border-radius: 5px !important;
+        }
+        .stButton > button[kind="secondary"] {
+            background-color: #FFFFFF !important;
+            border-color: #CBD5E1 !important;
+            color: #1E293B !important;
+        }
+        .stButton > button[kind="primary"] {
+            background-color: #0F4C81 !important;
+            border-color: #0F4C81 !important;
+            color: #FFFFFF !important;
+        }
+        .stButton > button[kind="primary"]:hover {
+            background-color: #0B3A63 !important;
+            border-color: #0B3A63 !important;
+        }
+        [data-testid="stVerticalBlockBorderWrapper"] {
+            background-color: #FFFFFF !important;
+            border-color: #D5DCE6 !important;
+            border-radius: 6px !important;
+        }
+        .stTextInput input {
+            font-size: 12.5px !important;
+            padding: 0.35rem 0.55rem !important;
+            background-color: #FFFFFF !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -472,15 +529,33 @@ def plot_global_beeswarm(bundle: dict[str, Any]):
 # UI Screens
 # ---------------------------------------------------------------------------
 
+def _clear_bank_view_state() -> None:
+    st.session_state.pop("active_invoice_id", None)
+    st.session_state.pop("select_all_box", None)
+    st.session_state.pop("draft_source_id", None)
+    st.session_state.pop("draft_exclude_self", None)
+    for key in [k for k in st.session_state if k.startswith("chk_")]:
+        st.session_state.pop(key, None)
+
+
 def render_login() -> None:
-    st.title("ARVE Bank Officer Dashboard")
-    st.caption("Demo login using Bank ID only. No blockchain connection enabled.")
-    banks = load_banks()
-    labels = [label for _, label in banks]
-    selected = st.selectbox("Select Bank ID", labels)
-    if st.button("Login", type="primary"):
-        st.session_state["bank_id"] = selected.split(" - ", 1)[0]
-        st.rerun()
+    l1, l2 = st.columns([0.9, 6.1], vertical_alignment="center")
+    with l1:
+        if LOGO_PATH.exists():
+            st.image(str(LOGO_PATH), width=76)
+    with l2:
+        st.title("ARVE Trade Finance Portal")
+        st.caption("Bank Officer Login")
+    st.divider()
+    col_form, _ = st.columns([1.4, 2.0])
+    with col_form:
+        banks = load_banks()
+        labels = [label for _, label in banks]
+        selected = st.selectbox("Bank ID", labels)
+        if st.button("Login", type="primary"):
+            _clear_bank_view_state()
+            st.session_state["bank_id"] = selected.split(" - ", 1)[0]
+            st.rerun()
 
 
 def render_dashboard() -> None:
@@ -489,16 +564,20 @@ def render_dashboard() -> None:
     bundle = load_model_bundle()
     bank_id = st.session_state["bank_id"]
 
-    # Header bar
-    h1, h2 = st.columns([4, 1])
-    with h1:
-        st.title("ARVE Bank Officer Dashboard")
-        st.caption(f"Logged in as **{bank_id}** | Model: **{bundle['model_name']}** (threshold `{bundle['threshold']:.3f}`)")
-    with h2:
-        st.write("")
-        if st.button("Logout"):
+    # Header bar with logo on top left
+    h_logo, h_title, h_out = st.columns([0.75, 4.5, 0.9], vertical_alignment="center")
+    with h_logo:
+        if LOGO_PATH.exists():
+            st.image(str(LOGO_PATH), width=64)
+    with h_title:
+        st.title("ARVE Trade Finance Portal")
+        st.caption(f"Bank: **{bank_id}** | Model: {bundle['model_name']} (Threshold: {bundle['threshold']:.3f})")
+    with h_out:
+        if st.button("Logout", use_container_width=True):
             st.session_state.pop("bank_id", None)
+            _clear_bank_view_state()
             st.rerun()
+    st.divider()
 
     left_col, right_col = st.columns([1.05, 1.15], gap="large")
 
@@ -517,11 +596,11 @@ def render_dashboard() -> None:
 
         if st.session_state.get("draft_source_id"):
             note = (
-                "Excludes its own historical row on duplicate check."
+                "Sample loaded (self-row excluded from duplicate check)."
                 if st.session_state.get("draft_exclude_self")
-                else "Does NOT exclude its own historical row (duplicate demo)."
+                else "Duplicate sample loaded."
             )
-            st.info(f"Sample loaded. {note}")
+            st.caption(note)
 
         for idx, (section_name, fields) in enumerate(FORM_SECTIONS.items()):
             with st.expander(section_name, expanded=(idx == 0)):
@@ -568,9 +647,9 @@ def render_dashboard() -> None:
 
         st.divider()
         st.subheader("2. Added Invoices")
-        invoices = list_invoices()
+        invoices = list_invoices(bank_id=bank_id, active_only=True)
         if not invoices:
-            st.caption("No invoices added yet. Use Fill sample or type fields above.")
+            st.caption(f"No pending or validated invoices for {bank_id}.")
         else:
             all_ids = [r["submission_id"] for r in invoices]
             select_all_key = "select_all_box"
@@ -630,22 +709,27 @@ def render_dashboard() -> None:
             return
 
         rec = get_invoice(active_id)
-        if rec is None:
-            st.caption("Selected invoice not found.")
+        if rec is None or rec["bank_id"] != bank_id:
+            st.caption("Click **View** on an invoice card to see results and make a decision.")
             return
 
         has_validation = rec.get("predicted_label") is not None
-        st.markdown(f"### {rec['submission_id']} — Status: `{rec['status']}`")
+        st.markdown(f"### {rec['submission_id']} | Status: `{rec['status']}`")
 
         # Approve stays disabled until validation has run. Reject stays enabled.
+        # Once decided, the invoice moves to Approved/Rejected storage and leaves the queue.
         d1, d2 = st.columns(2)
         with d1:
             if st.button("Approve", type="primary", disabled=not has_validation, use_container_width=True):
                 set_officer_decision(active_id, "Approved", bank_id)
+                st.session_state.pop("active_invoice_id", None)
+                st.session_state.pop(f"chk_{active_id}", None)
                 st.rerun()
         with d2:
             if st.button("Reject", use_container_width=True):
                 set_officer_decision(active_id, "Rejected", bank_id)
+                st.session_state.pop("active_invoice_id", None)
+                st.session_state.pop(f"chk_{active_id}", None)
                 st.rerun()
 
         if rec.get("decided_by_bank"):
@@ -733,7 +817,8 @@ def render_dashboard() -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="ARVE Bank Officer Dashboard", layout="wide")
+    st.set_page_config(page_title="ARVE Trade Finance Portal", layout="wide")
+    inject_banking_css()
     if "bank_id" not in st.session_state:
         render_login()
     else:
