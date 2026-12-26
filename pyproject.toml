@@ -15,6 +15,7 @@ modeling = [
     "pandas>=2.0",
     "scikit-learn>=1.4",
     "xgboost>=2.0",
+    "shap>=0.46,<1",
     "matplotlib>=3.8",
     "seaborn>=0.13",
     "ipykernel>=6.0",
