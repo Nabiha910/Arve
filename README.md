@@ -254,6 +254,42 @@ values push toward `not_altered`). Random Forest is selected here based on the
 previous test-set comparison, so these per-row results are exploratory rather
 than an independent estimate of model performance.
 
+## Quickstart: Generate, Train, and Run Dashboard
+
+Run these commands in order from the repository root in PowerShell:
+
+### 1. Generate the dataset (skip if `data\seed_0` already exists)
+
+```powershell
+python -m arve generate --config config.yaml --shipments 5000 --seed 0 --output data\seed_0
+```
+
+### 2. Install modeling + dashboard dependencies
+
+```powershell
+python -m pip install -e ".[modeling]"
+python -m pip install streamlit datasketch
+```
+
+### 3. Train and save the model (in order)
+
+1. *(Optional)* Run full model comparison and test-set evaluation (`notebooks\output\validation_checker_test_metrics.csv`):
+   ```powershell
+   python notebooks\train_validation_checker.py
+   ```
+2. Train the Random Forest model once on `train + val` and save the bundle (`models\rf_validation_bundle.joblib`) used by the dashboard:
+   ```powershell
+   python dashboard\train_model.py
+   ```
+
+### 4. Run the Streamlit bank officer dashboard
+
+```powershell
+python -m streamlit run app.py
+```
+
+The dashboard stores officer decisions in `dashboard_data\officer_dashboard.sqlite3` and automatically updates `dashboard_data\approved_invoices.csv` and `dashboard_data\rejected_invoices.csv` on Approve/Reject.
+
 ## Check Python syntax
 
 ```powershell
