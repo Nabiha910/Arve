@@ -25,3 +25,6 @@ htmlcov/
 # OS metadata
 .DS_Store
 Thumbs.db
+
+#Blockchain data
+.Blockchain/env
