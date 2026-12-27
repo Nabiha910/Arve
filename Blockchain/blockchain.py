@@ -165,12 +165,13 @@ import hashlib
 import hmac
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 from web3 import Web3
+from web3.middleware import ExtraDataToPOAMiddleware
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
@@ -265,11 +266,22 @@ class BlockchainRegistry:
         # Connects Python to the Besu node running in Docker.
         # Uses the supplied rpc_url first, then RPC_URL from .env,
         # and finally the default local Besu RPC endpoint.
+        # self.w3 = w3 or Web3(
+        #     Web3.HTTPProvider(
+        #         rpc_url or os.getenv("RPC_URL") or "http://127.0.0.1:8545"
+        #     )
+        # )
         self.w3 = w3 or Web3(
             Web3.HTTPProvider(
                 rpc_url or os.getenv("RPC_URL") or "http://127.0.0.1:8545"
             )
         )
+
+        if ExtraDataToPOAMiddleware not in self.w3.middleware_onion:
+            self.w3.middleware_onion.inject(
+                ExtraDataToPOAMiddleware,
+                layer=0
+            )
 
         if not self.w3.is_connected():
             raise ConnectionError("Blockchain node is not running.")
@@ -407,43 +419,70 @@ class BlockchainRegistry:
             "status": STATUS[status]
         }
 
+    # def history(self, invoice_id):
+    #     """Audit timeline of one invoice, built from contract events."""
+
+    #     rows = []
+
+    #     for name in EVENTS:
+    #         event = getattr(self.contract.events, name)
+
+    #         for log in event.get_logs(from_block=0):
+
+    #             if log["args"]["invoiceId"] != invoice_id:
+    #                 continue
+
+    #             block = self.w3.eth.get_block(log["blockNumber"])
+
+    #             # Convert blockchain Unix timestamp into Pakistan Standard Time.
+    #             # .get() safely handles a missing timestamp field.
+    #             block_timestamp = block.get("timestamp")
+
+    #             time_pkt = (
+    #                 datetime.fromtimestamp(
+    #                     block_timestamp,
+    #                     tz=ZoneInfo("Asia/Karachi")
+    #                 ).strftime("%Y-%m-%d %H:%M:%S")
+    #                 if block_timestamp is not None
+    #                 else "Timestamp unavailable"
+    #             )
+
+    #             rows.append({
+    #                 "event": name.replace("Invoice", ""),
+    #                 "time_pkt": time_pkt,
+    #                 "bank": log["args"].get("bank", ""),
+    #                 "reason": log["args"].get("reason", ""),
+    #                 "block": log["blockNumber"],
+    #                 "transaction_hash": Web3.to_hex(
+    #                     log["transactionHash"]
+    #                 ),
+    #             })
+
+    #     return sorted(rows, key=lambda r: r["block"])
     def history(self, invoice_id):
         """Audit timeline of one invoice, built from contract events."""
-
         rows = []
-
+        latest = self.w3.eth.block_number
         for name in EVENTS:
             event = getattr(self.contract.events, name)
-
-            for log in event.get_logs(from_block=0):
-
-                if log["args"]["invoiceId"] != invoice_id:
-                    continue
-
-                block = self.w3.eth.get_block(log["blockNumber"])
-
-                # Convert blockchain Unix timestamp into Pakistan Standard Time.
-                # .get() safely handles a missing timestamp field.
-                block_timestamp = block.get("timestamp")
-
-                time_pkt = (
-                    datetime.fromtimestamp(
-                        block_timestamp,
-                        tz=ZoneInfo("Asia/Karachi")
-                    ).strftime("%Y-%m-%d %H:%M:%S")
-                    if block_timestamp is not None
-                    else "Timestamp unavailable"
-                )
-
-                rows.append({
-                    "event": name.replace("Invoice", ""),
-                    "time_pkt": time_pkt,
-                    "bank": log["args"].get("bank", ""),
-                    "reason": log["args"].get("reason", ""),
-                    "block": log["blockNumber"],
-                    "transaction_hash": Web3.to_hex(
-                        log["transactionHash"]
-                    ),
-                })
-
+            # Besu limits one log query to 5000 blocks, so read in parts
+            for start in range(0, latest + 1, 5000):
+                end = min(start + 4999, latest)
+                for log in event.get_logs(from_block=start, to_block=end):
+                    if log["args"]["invoiceId"] != invoice_id:
+                        continue
+                    block = self.w3.eth.get_block(log["blockNumber"])
+                    rows.append({
+                        "event": name.replace("Invoice", ""),
+                        # "time_utc": datetime.fromtimestamp(block["timestamp"], timezone.utc)
+                        #                     .strftime("%Y-%m-%d %H:%M:%S"),
+                        "time_utc": datetime.fromtimestamp(
+    block.get("timestamp", 0), timezone.utc
+).strftime("%Y-%m-%d %H:%M:%S"),
+    #                    
+                        "bank": log["args"].get("bank", ""),
+                        "reason": log["args"].get("reason", ""),
+                        "block": log["blockNumber"],
+                        "transaction_hash": Web3.to_hex(log["transactionHash"]),
+                    })
         return sorted(rows, key=lambda r: r["block"])

@@ -2563,3 +2563,15 @@
 2026/12/27-16:49:51.488164 130554877785792 [tions/cf_options.cc:1261]                  blob_file_starting_level: 0
 2026/12/27-16:49:51.488165 130554877785792 [tions/cf_options.cc:1263]                    prepopulate_blob_cache: disable
 2026/12/27-16:49:51.488167 130554877785792 [tions/cf_options.cc:1267]                    last_level_temperature: 0
+2026/12/27-16:59:50.465927 130552468297408 [/db_impl/db_impl.cc:934] ------- PERSISTING STATS -------
+2026/12/27-16:59:50.475265 130552468297408 [/db_impl/db_impl.cc:990] Storing 217 stats with timestamp 1798390790 to in-memory stats history
+2026/12/27-16:59:50.478335 130552468297408 [/db_impl/db_impl.cc:1003] [Pre-GC] In-memory stats history size: 10411 bytes, slice count: 1
+2026/12/27-16:59:50.478350 130552468297408 [/db_impl/db_impl.cc:1012] [Post-GC] In-memory stats history size: 10411 bytes, slice count: 1
+2026/12/27-17:09:50.499391 130552468297408 [/db_impl/db_impl.cc:934] ------- PERSISTING STATS -------
+2026/12/27-17:09:50.515717 130552468297408 [/db_impl/db_impl.cc:990] Storing 217 stats with timestamp 1798391390 to in-memory stats history
+2026/12/27-17:09:50.517734 130552468297408 [/db_impl/db_impl.cc:1003] [Pre-GC] In-memory stats history size: 20822 bytes, slice count: 2
+2026/12/27-17:09:50.517748 130552468297408 [/db_impl/db_impl.cc:1012] [Post-GC] In-memory stats history size: 20822 bytes, slice count: 2
+2026/12/27-17:19:50.531745 130552468297408 [/db_impl/db_impl.cc:934] ------- PERSISTING STATS -------
+2026/12/27-17:19:50.543913 130552468297408 [/db_impl/db_impl.cc:990] Storing 217 stats with timestamp 1798391990 to in-memory stats history
+2026/12/27-17:19:50.549606 130552468297408 [/db_impl/db_impl.cc:1003] [Pre-GC] In-memory stats history size: 31233 bytes, slice count: 3
+2026/12/27-17:19:50.549656 130552468297408 [/db_impl/db_impl.cc:1012] [Post-GC] In-memory stats history size: 31233 bytes, slice count: 3
