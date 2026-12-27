@@ -3,18 +3,33 @@ import { configVariable, defineConfig } from "hardhat/config";
 
 export default defineConfig({
   plugins: [hardhatToolboxViemPlugin],
-  solidity: {
+  // solidity: {
+  //   profiles: {
+  //     default: {
+  //       version: "0.8.39",
+  //     },
+  //     production: {
+  //       version: "0.8.39",
+  //       settings: {
+  //         optimizer: {
+  //           enabled: true,
+  //           runs: 200,
+  //         },
+  //       },
+  //     },
+  //   },
+  // },
+    solidity: {
     profiles: {
       default: {
         version: "0.8.39",
+        settings: { evmVersion: "berlin" },
       },
       production: {
         version: "0.8.39",
         settings: {
-          optimizer: {
-            enabled: true,
-            runs: 200,
-          },
+          evmVersion: "berlin",
+          optimizer: { enabled: true, runs: 200 },
         },
       },
     },
@@ -36,3 +51,4 @@ export default defineConfig({
     },
   },
 });
+

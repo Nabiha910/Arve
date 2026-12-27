@@ -5,16 +5,70 @@ import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+import os
 
 from dashboard import db
 
 sys.path.insert(0, str(db.ROOT / "Blockchain"))
 
 
-def registry_for(bank_id: str):
-    from blockchain import BlockchainRegistry, bank_private_key
-    return BlockchainRegistry(bank_private_key(bank_id))
+# def registry_for(bank_id: str):
+#     from blockchain import BlockchainRegistry, bank_private_key
+#     return BlockchainRegistry(bank_private_key(bank_id))
+# def registry_for(bank_id: str):
+#     from blockchain import BlockchainRegistry, bank_private_key
+#     return BlockchainRegistry(
+#         bank_private_key(bank_id),
+#         rpc_url=os.getenv(f"{bank_id}_RPC_URL"),
+#     )
+def chain_banks() -> list[str]:
+    """Banks that are allowed to write to the chain."""
+    raw = os.getenv("ALLOWED_CHAIN_BANKS", "BANK001,BANK002")
+    return [b.strip() for b in raw.split(",") if b.strip()]
 
+
+def registry_for(bank_id: str):
+    """Connect a bank to its own node. No fallback to another node."""
+    from blockchain import BlockchainRegistry, bank_private_key
+
+    if bank_id not in chain_banks():
+        raise ValueError(
+            f"{bank_id} has no node. Only {', '.join(chain_banks())} can write to the chain."
+        )
+
+    rpc = os.getenv(f"{bank_id}_RPC_URL")
+    if not rpc:
+        raise ValueError(f"{bank_id}_RPC_URL is missing in .env")
+
+    return BlockchainRegistry(bank_private_key(bank_id), rpc_url=rpc)
+
+
+def chain_status(submission_id: str, bank_id: str) -> dict:
+    """Read the live status from the chain.
+    Returns VERIFIED, FINANCED, REPAID, CANCELLED or NOT_REGISTERED.
+    If the node cannot be reached it returns UNAVAILABLE."""
+    try:
+        return registry_for(bank_id).get_invoice_status(submission_id)
+    except Exception as error:
+        return {"exists": False, "status": "UNAVAILABLE", "error": str(error)}
+
+
+def finance(submission_id: str, bank_id: str):
+    """Finance a VERIFIED invoice on the chain."""
+    try:
+        tx = registry_for(bank_id).finance_invoice(submission_id)
+        return _save(db.DASHBOARD_DB_PATH, submission_id, "FINANCED", tx_hash=tx)
+    except Exception as error:
+        return _save(db.DASHBOARD_DB_PATH, submission_id, "FAILED", str(error))
+
+
+def repay(submission_id: str, bank_id: str):
+    """Mark a FINANCED invoice as repaid on the chain."""
+    try:
+        tx = registry_for(bank_id).mark_repaid(submission_id)
+        return _save(db.DASHBOARD_DB_PATH, submission_id, "REPAID", tx_hash=tx)
+    except Exception as error:
+        return _save(db.DASHBOARD_DB_PATH, submission_id, "FAILED", str(error))
 
 def _connect(db_path: Path):
     conn = db.connect_db(db_path)

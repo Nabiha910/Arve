@@ -1,0 +1,57 @@
+services:
+  bank1:
+    image: hyperledger/besu:latest
+    container_name: bank1
+    command: >
+      --data-path=/data
+      --genesis-file=/genesis.json
+      --p2p-host=172.16.239.11
+      --rpc-http-enabled
+      --rpc-http-host=0.0.0.0
+      --rpc-http-api=ETH,NET,QBFT,WEB3
+      --host-allowlist=*
+      --rpc-http-cors-origins=all
+      --min-gas-price=0
+      --revert-reason-enabled
+      --profile=ENTERPRISE
+    volumes:
+      - ./genesis.json:/genesis.json:ro
+      - ./bank1/data:/data
+    ports:
+      - "8545:8545"
+    networks:
+      besu:
+        ipv4_address: 172.16.239.11
+
+  bank2:
+    image: hyperledger/besu:latest
+    container_name: bank2
+    depends_on:
+      - bank1
+    command: >
+      --data-path=/data
+      --genesis-file=/genesis.json
+      --p2p-host=172.16.239.12
+      --bootnodes=${BOOTNODE}
+      --rpc-http-enabled
+      --rpc-http-host=0.0.0.0
+      --rpc-http-api=ETH,NET,QBFT,WEB3
+      --host-allowlist=*
+      --rpc-http-cors-origins=all
+      --min-gas-price=0
+      --revert-reason-enabled
+      --profile=ENTERPRISE
+    volumes:
+      - ./genesis.json:/genesis.json:ro
+      - ./bank2/data:/data
+    ports:
+      - "8546:8545"
+    networks:
+      besu:
+        ipv4_address: 172.16.239.12
+
+networks:
+  besu:
+    ipam:
+      config:
+        - subnet: 172.16.239.0/24
