@@ -1,12 +1,3 @@
-"""ARVE Bank Officer Dashboard (Streamlit).
-
-Run with:
-    streamlit run app.py
-
-Reuses arve.normalization, arve.validation_features, saved RF bundle,
-and MinHash duplicate checking. Never modifies master.sqlite3 or shows labels.
-"""
-
 from __future__ import annotations
 
 from datetime import date
@@ -42,6 +33,7 @@ from dashboard.db import (
     set_officer_decision,
 )
 from dashboard.duplicate_checker import DuplicateIndex
+from dashboard.blockchain_bridge import chain_banks, chain_status, finance, repay
 from dashboard.form_schema import (
     EXTRA_FLAT_DEFAULTS,
     FORM_CONTENT_COLS,
@@ -558,6 +550,75 @@ def render_login() -> None:
             st.rerun()
 
 
+def render_blockchain_actions(rec: dict[str, Any], bank_id: str) -> None:
+    """Show blockchain status and Finance/Repay actions for approved invoices."""
+    submission_id = rec["submission_id"]
+    invoice_bank_id = str(rec["bank_id"])
+    msg_key = f"chain_msg_{submission_id}"
+
+    st.markdown("#### Blockchain")
+
+    # Result of the last Finance/Repay click (kept across st.rerun).
+    if msg_key in st.session_state:
+        kind, text = st.session_state.pop(msg_key)
+        (st.success if kind == "ok" else st.error)(text)
+
+    if invoice_bank_id != bank_id:
+        st.error("You cannot manage another bank's invoice.")
+        return
+    if rec["status"] != "Approved":
+        st.info("Only approved invoices can be financed.")
+        return
+    if invoice_bank_id not in chain_banks():
+        st.warning(f"{invoice_bank_id} is not configured as a blockchain-enabled bank.")
+        return
+
+    live = chain_status(submission_id, invoice_bank_id)
+    state = live.get("status", "UNAVAILABLE")
+
+    if state == "UNAVAILABLE":
+        st.error("Could not read the blockchain status.")
+        if live.get("error"):
+            st.caption(str(live["error"]))
+        return
+
+    st.markdown(f"**Blockchain status:** `{state}`")
+    f1, f2 = st.columns(2)
+
+    with f1:
+        if st.button("Finance", key=f"finance_{submission_id}", type="primary",
+                     use_container_width=True, disabled=state != "VERIFIED"):
+            with st.spinner("Submitting finance transaction..."):
+                result = finance(submission_id, invoice_bank_id)
+            if result[1] == "FINANCED":
+                st.session_state[msg_key] = ("ok", "Invoice financed on blockchain.")
+            else:
+                st.session_state[msg_key] = ("error", f"Finance failed: {result[2]}")
+            st.rerun()
+
+    with f2:
+        if st.button("Repay", key=f"repay_{submission_id}",
+                     use_container_width=True, disabled=state != "FINANCED"):
+            with st.spinner("Submitting repayment transaction..."):
+                result = repay(submission_id, invoice_bank_id)
+            if result[1] == "REPAID":
+                st.session_state[msg_key] = ("ok", "Invoice marked as repaid.")
+            else:
+                st.session_state[msg_key] = ("error", f"Repayment failed: {result[2]}")
+            st.rerun()
+
+    if state == "REPAID":
+        st.success("This invoice has been repaid. No further action is allowed.")
+    elif state == "FINANCED":
+        st.info("Invoice is financed. Repay is now available.")
+    elif state == "VERIFIED":
+        st.info("Invoice is verified. Finance is now available.")
+    elif state == "NOT_REGISTERED":
+        st.warning("This approved invoice is not registered on blockchain yet.")
+    elif state == "CANCELLED":
+        st.warning("This invoice has been cancelled on blockchain.")
+
+
 def render_dashboard() -> None:
     init_db()
     init_form_state()
@@ -700,9 +761,31 @@ def render_dashboard() -> None:
                     use_container_width=True,
                 )
 
+        st.divider()
+        st.subheader("3. Approved Invoices")
+        approved_invoices = [
+            r for r in list_invoices(bank_id=bank_id) if r["status"] == "Approved"
+        ]
+        if not approved_invoices:
+            st.caption("No approved invoices available.")
+        for item in approved_invoices:
+            aid = item["submission_id"]
+            with st.container(border=True):
+                a_info, a_btn = st.columns([3.8, 1.35])
+                with a_info:
+                    st.markdown(
+                        f"**{aid}** &nbsp;·&nbsp; `Approved`  \n"
+                        f"{item['seller']} → {item['buyer']}  \n"
+                        f"**{item['amount']} {item['currency']}**"
+                    )
+                with a_btn:
+                    if st.button("View", key=f"approved_view_{aid}", use_container_width=True):
+                        st.session_state["active_invoice_id"] = aid
+                        st.rerun()
+
     # ---------------- RIGHT COLUMN: Validation results ----------------
     with right_col:
-        st.subheader("3. Validation Results")
+        st.subheader("4. Invoice Details")
         active_id = st.session_state.get("active_invoice_id")
         if not active_id:
             st.caption("Click **View** on an invoice card to see results and make a decision.")
@@ -718,22 +801,29 @@ def render_dashboard() -> None:
 
         # Approve stays disabled until validation has run. Reject stays enabled.
         # Once decided, the invoice moves to Approved/Rejected storage and leaves the queue.
-        d1, d2 = st.columns(2)
-        with d1:
-            if st.button("Approve", type="primary", disabled=not has_validation, use_container_width=True):
-                set_officer_decision(active_id, "Approved", bank_id)
-                st.session_state.pop("active_invoice_id", None)
-                st.session_state.pop(f"chk_{active_id}", None)
-                st.rerun()
-        with d2:
-            if st.button("Reject", use_container_width=True):
-                set_officer_decision(active_id, "Rejected", bank_id)
-                st.session_state.pop("active_invoice_id", None)
-                st.session_state.pop(f"chk_{active_id}", None)
-                st.rerun()
+        if rec["status"] in ("Pending", "Validated"):
+            d1, d2 = st.columns(2)
+            with d1:
+                if st.button("Approve", type="primary", disabled=not has_validation, use_container_width=True):
+                    set_officer_decision(active_id, "Approved", bank_id)
+                    st.session_state.pop("active_invoice_id", None)
+                    st.session_state.pop(f"chk_{active_id}", None)
+                    st.rerun()
+            with d2:
+                if st.button("Reject", use_container_width=True):
+                    set_officer_decision(active_id, "Rejected", bank_id)
+                    st.session_state.pop("active_invoice_id", None)
+                    st.session_state.pop(f"chk_{active_id}", None)
+                    st.rerun()
+        else:
+            st.caption(f"This invoice has already been {rec['status']}.")
 
         if rec.get("decided_by_bank"):
             st.caption(f"Last decision: **{rec['status']}** by {rec['decided_by_bank']} at {rec['decided_at']}")
+
+        if rec["status"] == "Approved":
+            render_blockchain_actions(rec, bank_id)
+            st.divider()
 
         if not has_validation:
             st.info("Validation has not been run for this invoice yet. Select it and click **Run validation**.")

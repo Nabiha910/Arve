@@ -119,7 +119,8 @@ transaction = contract.constructor().build_transaction({
     "from": owner.address,
     "nonce": w3.eth.get_transaction_count(owner.address, "pending"),
     "chainId": w3.eth.chain_id,
-    "gasPrice": w3.eth.gas_price,
+    # "gasPrice": w3.eth.gas_price,
+     "gasPrice": int(os.getenv("GAS_PRICE", w3.eth.gas_price)),
 })
 signed = owner.sign_transaction(transaction)
 receipt = w3.eth.wait_for_transaction_receipt(w3.eth.send_raw_transaction(signed.raw_transaction))
